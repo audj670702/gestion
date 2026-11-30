@@ -735,3 +735,10 @@ dialog.programar .dlg-x:hover{background:rgba(255,255,255,.3)}
 .reporte-seg-filtros .f { min-width: 0; }
 .reporte-seg-tabla .t-req { min-width: 240px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reporte-seg-tabla td { vertical-align: top; }
+.reporte-seg-carga { display: grid; justify-items: center; align-content: center; gap: 10px; min-height: 220px; text-align: center; color: var(--muted); }
+.reporte-seg-carga strong { color: var(--ink); }
+.reporte-seg-carga progress { width: min(220px, 80%); accent-color: var(--blue); }
+.reporte-seg-confirmar { position: fixed; width: min(440px, calc(100% - 32px)); padding: 20px; border: 1px solid var(--line); border-radius: 14px; color: var(--ink); background: #fff; }
+.reporte-seg-confirmar::backdrop { background: #15253d73; }
+.reporte-seg-confirmar h2 { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .reporte-seg-carga .spinner { animation-duration: 2s; } }

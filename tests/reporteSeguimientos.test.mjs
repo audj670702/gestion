@@ -76,3 +76,27 @@ test('PDF conserva las columnas elegidas y el orden de las filas recibidas', asy
   assert.deepEqual(tabla.body, [[1, 'Segunda'], [2, 'Primera']]);
   assert.equal(tabla.columnStyles[9], undefined);
 });
+
+test('la confirmación ocurre después de acotar proyectos autorizados y antes de abrir expedientes', async () => {
+  const llamadas = [], avances = [];
+  let aceptar = false;
+  const opciones = {
+    vista: 'DIRECCION', vigente: () => true,
+    consultar: async (accion, datos) => {
+      llamadas.push([accion, datos.proyectoId]);
+      if (accion === 'PROYECTOS') return { proyectos: [{ id: 'abierto' }, { id: 'cerrado' }] };
+      return { proyecto: { id: datos.proyectoId }, seguimiento: [] };
+    },
+    incluirProyecto: p => p.id !== 'cerrado',
+    confirmar: n => { assert.equal(n, 1); return aceptar; },
+    preparar: detalle => detalle.seguimiento,
+    progreso: (hechos, total) => avances.push([hechos, total])
+  };
+  assert.equal(await consultarSeguimientos(opciones), null);
+  assert.deepEqual(llamadas, [['PROYECTOS', undefined]]);
+  assert.deepEqual(avances, []);
+  aceptar = true;
+  assert.deepEqual(await consultarSeguimientos(opciones), []);
+  assert.deepEqual(llamadas, [['PROYECTOS', undefined], ['PROYECTOS', undefined], ['PROYECTO', 'abierto']]);
+  assert.deepEqual(avances, [[0, 1], [1, 1]]);
+});

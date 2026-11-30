@@ -56,9 +56,9 @@ import { generarReporteProyectos, generarExcelTabla } from "./reporteProyectos.j
 import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitidos, prepararReporteHitos, generarReporteHitos, ConsultaHitosCancelada } from "./reporteHitos.js?v=0.15.16";
 
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
-  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.19";
+  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.21";
 
-export const VERSION = "GESTION_APP v0.15.20";
+export const VERSION = "GESTION_APP v0.15.21";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -1595,7 +1595,7 @@ function filasReporteSeguimientos(detalle, resumen) {
       estatusId: claveEstatus(p), estatus: etiquetaEstatus(p),
       banderaId: bandera, bandera: SEG_BANDERAS[bandera].nombre,
       instancias: [...new Set(idsInstanciasSeg(s))].map(id => ({ id, nombre: ins(id)?.nombre || insEtq(id) || "Instancia vinculada" })),
-      responsableId: p.responsableId || p.responsable?.id || responsableNombre || "sin-asignar",
+      responsableId: responsableReporteId(p),
       responsable: responsableNombre || "Sin asignar",
       autor: autorSeg(s),
       referencia: [s.referenciaEtiqueta, s.actividadEtiqueta].filter(Boolean).join(" · ") || "Proyecto en general",
@@ -1670,6 +1670,10 @@ function conectarFiltroSeguimientos(desplegable) {
   return sincronizar;
 }
 
+const responsableReporteId = p => p.responsableId || p.responsable?.id || responsable(p) || "sin-asignar";
+const UMBRAL_EXPEDIENTES_SEGUIMIENTO = 10;
+const FILAS_PAGINA_SEGUIMIENTO = 50;
+
 function pintarReporteSeguimientos() {
   const tipo = "reporteSeg";
   const tabla = TABLAS[tipo] = { ids: new Set(), vista: "", columna: "", sentido: 1 };
@@ -1679,9 +1683,8 @@ function pintarReporteSeguimientos() {
   const visibles = new Set(columnas.map(c => c.id));
   $("#view").innerHTML = `<section id="reporteSeguimientos">
     <header class="hero"><div class="row wrap"><h1 style="margin-right:auto">Reporte de seguimientos</h1>
-      <button type="button" class="rt-btn" data-seg-reporte-actualizar>Actualizar</button>
       ${botonesExportar("data-seg-reporte-exportar")}</div></header>
-    <form class="reporte-seg-filtros" hidden>
+    <form class="reporte-seg-filtros">
       <label class="f">Buscar / filtrar<span class="rt-search pro-buscar"><input type="search" name="q" placeholder="Buscar seguimientos" autocomplete="off">
         <button type="button" class="rt-clear" data-reporte-seg-limpiar aria-label="Limpiar búsqueda" hidden>×</button></span></label>
       ${[["proyecto", "Proyecto", "Todos"], ["estatus", "Estatus del proyecto", "Todos"],
@@ -1702,6 +1705,7 @@ function pintarReporteSeguimientos() {
       <label class="f">Desde<input name="desde" type="date"></label>
       <label class="f">Hasta<input name="hasta" type="date"></label>
       <button type="reset" class="rt-btn">Limpiar filtros</button>
+      <button type="submit" class="btn pri" data-seg-reporte-consultar>Consultar</button>
     </form>
     <div class="rt-bar" data-reporte-seg-controles hidden>
       ${filtroSeleccionHTML(tipo)}
@@ -1710,21 +1714,53 @@ function pintarReporteSeguimientos() {
     <div class="rcols" id="reporteSegColumnas" hidden>
       ${columnas.map(c => `<label class="check"><input type="checkbox" value="${c.id}" checked> ${esc(c.t)}</label>`).join("")}
     </div>
-    <p class="muted sm" role="status"></p>
+    <p class="muted sm" data-seg-reporte-estado role="status"></p>
+    <div class="reporte-seg-carga" data-seg-reporte-carga role="status" hidden>
+      <span class="spinner" aria-hidden="true"></span>
+      <strong>Consultando seguimientos…</strong>
+      <span data-seg-reporte-progreso>Verificando proyectos disponibles…</span>
+      <progress aria-label="Expedientes consultados"></progress>
+    </div>
     <div id="reporteSegTabla"></div>
+    <div class="rt-bar" data-seg-reporte-paginas hidden>
+      <button type="button" class="rt-btn" data-seg-paso="-1">Anterior</button>
+      <span data-seg-pagina></span>
+      <button type="button" class="rt-btn" data-seg-paso="1">Siguiente</button>
+    </div>
+    <dialog class="reporte-seg-confirmar" aria-labelledby="reporteSegConfirmarTitulo">
+      <form method="dialog">
+        <h2 id="reporteSegConfirmarTitulo">La consulta puede tardar</h2>
+        <p data-seg-reporte-advertencia></p>
+        <div class="row wrap">
+          <button type="submit" value="cancelar" class="btn" autofocus>Ajustar filtros</button>
+          <button type="submit" value="consultar" class="btn pri">Consultar</button>
+        </div>
+      </form>
+    </dialog>
   </section>`;
   const panel = $("#reporteSeguimientos"), form = panel.querySelector("form");
-  const estado = panel.querySelector("[role=status]"), salida = $("#reporteSegTabla");
+  const estado = panel.querySelector("[data-seg-reporte-estado]"), salida = $("#reporteSegTabla");
   const controles = panel.querySelector("[data-reporte-seg-controles]");
   const selectorColumnas = $("#reporteSegColumnas");
   const botonColumnas = panel.querySelector("[data-reporte-seg-columnas]");
   const limpiar = form.querySelector("[data-reporte-seg-limpiar]");
-  const actualizar = panel.querySelector("[data-seg-reporte-actualizar]");
+  const botonConsultar = panel.querySelector("[data-seg-reporte-consultar]");
+  const indicador = panel.querySelector("[data-seg-reporte-carga]");
+  const barraProgreso = indicador.querySelector("progress");
+  const textoProgreso = indicador.querySelector("[data-seg-reporte-progreso]");
+  const avisoConsulta = panel.querySelector("dialog");
+  const paginas = panel.querySelector("[data-seg-reporte-paginas]");
   const exportar = [...panel.querySelectorAll("[data-seg-reporte-exportar]")];
   const contextoVista = claveReporteHitos(), vista = S.modo;
   const vigente = () => panel.isConnected && location.hash === "#/seguimientos" && hasToken() && contextoVista === claveReporteHitos();
-  const consultar = (proyectoId = "") => consultarSeguimientos({ consultar: api, vista, vigente, preparar: filasReporteSeguimientos, proyectoId });
-  let registros = [], listaCargada = false, exportando = false;
+  const consultar = (f, { proyectos, ...opciones } = {}) => consultarSeguimientos({
+    consultar: api, vista, vigente, preparar: filasReporteSeguimientos, proyectoId: f.proyecto,
+    incluirProyecto: p => (!proyectos || proyectos.has(p.id))
+      && (!f.estatus || claveEstatus(p) === f.estatus)
+      && (!f.responsable || String(responsableReporteId(p)) === f.responsable),
+    ...opciones
+  });
+  let registros = [], aplicados = null, cargando = false, exportando = false, pagina = 0;
 
   const filtrosDesplegables = new Map([...form.querySelectorAll("[data-filtro-seg]")].map(
     desplegable => [desplegable.dataset.filtroSeg, conectarFiltroSeguimientos(desplegable)]
@@ -1735,22 +1771,41 @@ function pintarReporteSeguimientos() {
   const columnasVisibles = () => columnas.filter(c => visibles.has(c.id));
   const soloMarcadas = () => !tabla.vista && tabla.ids.size > 0;
   const filasExportables = filas => soloMarcadas() ? filas.filter(r => tabla.ids.has(r.id)) : filas;
+  const criteriosPendientes = () => !aplicados || JSON.stringify(filtros()) !== JSON.stringify(aplicados);
+  const filasConsulta = cols => aplicados && !criteriosPendientes() && !cargando
+    ? filasTabla(tipo, registros, cols, valor) : [];
   tabla.actualizarExportacion = () => {
-    const f = filtros();
-    const filas = periodoValido(f) && listaCargada
-      ? filasTabla(tipo, filtrarSeguimientos(registros, f), columnasVisibles(), valor) : [];
+    const filas = filasConsulta(columnasVisibles());
     for (const boton of exportar) boton.disabled = exportando || !filasExportables(filas).length;
   };
   function pintar() {
-    if (!listaCargada) return;
-    const f = filtros(), cols = columnasVisibles();
+    const f = filtros(), cols = columnasVisibles(), pendientes = criteriosPendientes();
     limpiar.hidden = !f.q;
-    const filas = periodoValido(f) ? filasTabla(tipo, filtrarSeguimientos(registros, f), cols, valor) : [];
-    tabla.actualizarExportacion();
-    estado.textContent = periodoValido(f) ? `${filas.length} de ${registros.length} seguimientos` : "La fecha Desde debe ser anterior o igual a Hasta.";
+    botonConsultar.disabled = cargando || exportando || !periodoValido(f);
+    const filas = filasConsulta(cols);
+    for (const boton of exportar) boton.disabled = exportando || !filasExportables(filas).length;
+    controles.hidden = cargando || pendientes;
+    if (controles.hidden) {
+      selectorColumnas.hidden = true;
+      botonColumnas.setAttribute("aria-expanded", "false");
+    }
+    estado.textContent = !periodoValido(f) ? "La fecha Desde debe ser anterior o igual a Hasta."
+      : cargando ? "" : pendientes ? "Define los filtros y pulsa Consultar." : `${filas.length} seguimientos`;
+    const totalPaginas = Math.ceil(filas.length / FILAS_PAGINA_SEGUIMIENTO);
+    pagina = Math.max(0, Math.min(pagina, totalPaginas - 1));
+    const inicio = pagina * FILAS_PAGINA_SEGUIMIENTO;
+    const filasPagina = filas.slice(inicio, inicio + FILAS_PAGINA_SEGUIMIENTO);
+    paginas.hidden = totalPaginas < 2;
+    paginas.querySelector("[data-seg-pagina]").textContent = `Página ${pagina + 1} de ${totalPaginas}`;
+    paginas.querySelector('[data-seg-paso="-1"]').disabled = pagina === 0;
+    paginas.querySelector('[data-seg-paso="1"]').disabled = pagina + 1 >= totalPaginas;
+    if (cargando || pendientes) {
+      salida.replaceChildren();
+      return;
+    }
     repintarTabla(tipo, () => filas.length ? `<div class="rtable reporte-seg-tabla" tabindex="0" role="region" aria-label="Seguimientos de la consulta"><table>
       ${cabeceraTabla(tipo, cols)}
-      <tbody>${filas.map((r, i) => `<tr class="${tabla.ids.has(r.id) ? "sel" : ""}">${celdasSeleccion(tipo, r.id, i, `seguimiento ${i + 1}`)}${cols.map(c => {
+      <tbody>${filasPagina.map((r, i) => `<tr class="${tabla.ids.has(r.id) ? "sel" : ""}">${celdasSeleccion(tipo, r.id, inicio + i, `seguimiento ${inicio + i + 1}`)}${cols.map(c => {
         const texto = esc(valor(c, r) || "—");
         if (c.id === "proyecto") return `<td><button type="button" class="pro-tabla-abrir" data-pry="${esc(r.proyectoId)}">${texto}</button></td>`;
         if (c.id === "bandera") return `<td>${etiquetaFiltroBandera(r.banderaId)}</td>`;
@@ -1762,52 +1817,86 @@ function pintarReporteSeguimientos() {
 
   function llenarFiltros() {
     const opciones = {
-      proyecto: registros.map(r => [r.proyectoId, r.proyecto]),
-      estatus: registros.map(r => [r.estatusId, r.estatus]),
-      bandera: registros.map(r => [r.banderaId, r.bandera]),
+      proyecto: S.proyectos.map(p => [p.id, [p.folio, p.nombre].filter(Boolean).join(" · ")]),
+      estatus: [...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]],
+      bandera: Object.entries(SEG_BANDERAS).map(([id, b]) => [id, b.nombre]),
       instancia: [
         ...registros.flatMap(r => r.instancias.map(i => [i.id, i.nombre])),
         ...instanciasActivas().filter(i => i.id && etiquetaIns(i)).map(i => [i.id, etiquetaIns(i)])
       ],
-      responsable: registros.map(r => [r.responsableId, r.responsable])
+      responsable: S.proyectos.map(p => [responsableReporteId(p), responsable(p) || "Sin asignar"])
     };
     for (const [campo, pares] of Object.entries(opciones)) {
       const select = form.elements[campo], anterior = select.value;
-      const valores = [...new Map(pares)].sort((a, b) => a[1].localeCompare(b[1], "es", { numeric: true }));
+      const catalogo = new Map(pares.map(([id, etiqueta]) => [String(id), etiqueta]));
+      if (anterior && !catalogo.has(anterior)) catalogo.set(anterior, select.selectedOptions[0].text);
+      const valores = [...catalogo].sort((a, b) => a[1].localeCompare(b[1], "es", { numeric: true }));
       select.replaceChildren(new Option(select.dataset.opcionTodos, ""), ...valores.map(([id, etiqueta]) => new Option(etiqueta, id)));
       if (valores.some(([id]) => String(id) === anterior)) select.value = anterior;
       filtrosDesplegables.get(campo)();
     }
   }
 
-  async function cargar() {
-    listaCargada = false;
-    registros = [];
-    form.hidden = true;
-    controles.hidden = true;
-    selectorColumnas.hidden = true;
-    botonColumnas.setAttribute("aria-expanded", "false");
-    actualizar.disabled = true;
-    exportar.forEach(b => { b.disabled = true; });
-    salida.replaceChildren();
-    estado.textContent = "Consultando seguimientos…";
-    try {
-      registros = await consultar();
-      llenarFiltros();
-      const idsVigentes = new Set(registros.map(r => r.id));
-      for (const id of tabla.ids) if (!idsVigentes.has(id)) tabla.ids.delete(id);
-      listaCargada = true;
-      form.hidden = false;
-      controles.hidden = false;
-      pintar();
-    } catch (error) {
-      if (error instanceof ApiError && contextoVista === claveReporteHitos() && panel.isConnected && error.code === "AUTH_REQUIRED") pantalla("login");
-      if (vigente()) estado.textContent = "No se pudo completar la consulta de seguimientos. Usa Actualizar para reintentar.";
-    } finally { actualizar.disabled = false; }
+  function confirmar(cantidad) {
+    if (cantidad < UMBRAL_EXPEDIENTES_SEGUIMIENTO) return true;
+    indicador.hidden = true;
+    avisoConsulta.querySelector("[data-seg-reporte-advertencia]").textContent =
+      `Los criterios elegidos requieren revisar ${cantidad} expedientes. Puedes acotar por proyecto, estatus o responsable para reducir la espera.`;
+    avisoConsulta.returnValue = "";
+    return new Promise(resolve => {
+      avisoConsulta.addEventListener("close", () => resolve(avisoConsulta.returnValue === "consultar"), { once: true });
+      avisoConsulta.showModal();
+    });
   }
 
-  form.addEventListener("submit", e => e.preventDefault());
+  async function cargar() {
+    const f = filtros();
+    if (cargando || exportando || !periodoValido(f)) return;
+    cargando = true;
+    indicador.hidden = false;
+    barraProgreso.removeAttribute("value");
+    textoProgreso.textContent = "Verificando proyectos disponibles…";
+    pintar();
+    let errorConsulta = "";
+    try {
+      const resultado = await consultar(f, { confirmar, progreso: (completos, total) => {
+        indicador.hidden = false;
+        barraProgreso.max = Math.max(1, total);
+        barraProgreso.value = completos;
+        textoProgreso.textContent = `${completos} de ${total} expedientes revisados`;
+      } });
+      if (!resultado) return;
+      aplicados = f;
+      registros = filtrarSeguimientos(resultado, f);
+      pagina = 0;
+      tabla.ids.clear();
+      tabla.vista = "";
+      panel.querySelector("[data-tabla-vista]").value = "";
+      llenarFiltros();
+    } catch (error) {
+      if (error instanceof ApiError && vigente() && error.code === "AUTH_REQUIRED") pantalla("login");
+      errorConsulta = error.message || "No se pudo completar la consulta. Vuelve a pulsar Consultar.";
+    } finally {
+      cargando = false;
+      indicador.hidden = true;
+      if (vigente()) {
+        pintar();
+        if (errorConsulta) estado.textContent = errorConsulta;
+      }
+    }
+  }
+
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    cargar();
+  });
   form.addEventListener("change", pintar);
+  paginas.addEventListener("click", e => {
+    const boton = e.target.closest("[data-seg-paso]");
+    if (!boton) return;
+    pagina += Number(boton.dataset.segPaso);
+    pintar();
+  });
   form.elements.q.addEventListener("input", pintar);
   limpiar.addEventListener("click", () => {
     form.elements.q.value = "";
@@ -1831,15 +1920,14 @@ function pintarReporteSeguimientos() {
     for (const sincronizar of filtrosDesplegables.values()) sincronizar();
     pintar();
   }));
-  actualizar.addEventListener("click", cargar);
   for (const boton of exportar) boton.addEventListener("click", async () => {
-    if (exportando || !listaCargada) return;
-    const f = filtros();
+    if (exportando || cargando || criteriosPendientes()) return;
+    const f = aplicados;
     if (!periodoValido(f)) return;
     const criterios = [...form.querySelectorAll("select")].filter(el => el.value)
       .map(el => `${el.dataset.etiqueta} · ${el.selectedOptions[0].textContent}`);
     const cols = columnasVisibles();
-    const permitidas = filasExportables(filasTabla(tipo, filtrarSeguimientos(registros, f), cols, valor));
+    const permitidas = filasExportables(filasConsulta(cols));
     const orden = new Map(permitidas.map((r, i) => [r.id, i]));
     if (soloMarcadas()) criterios.push("Renglones seleccionados");
     else if (tabla.vista) criterios.push(VISTAS_SELECCION[tabla.vista]);
@@ -1847,11 +1935,11 @@ function pintarReporteSeguimientos() {
     if (f.desde) criterios.push(`Desde ${f.desde}`);
     if (f.hasta) criterios.push(`Hasta ${f.hasta}`);
     exportando = true;
-    actualizar.disabled = true;
     pintar();
     try {
       await tarea(async () => {
-        const filas = filtrarSeguimientos(await consultar(f.proyecto), f)
+        const proyectosExportables = new Set(permitidas.map(r => r.proyectoId));
+        const filas = filtrarSeguimientos(await consultar(f, { proyectos: proyectosExportables }), f)
           .filter(r => orden.has(r.id)).sort((a, b) => orden.get(a.id) - orden.get(b.id));
         if (!filas.length) throw new Error("No hay seguimientos disponibles para exportar con estos filtros.");
         const entidad = S.ctx?.eo?.nombreMostrar || S.ctx?.eo?.nombre || S.ctx?.enteOperador?.nombre;
@@ -1869,11 +1957,11 @@ function pintarReporteSeguimientos() {
       }, { mensajeCarga: "Validando el alcance y preparando el reporte de seguimientos…" });
     } finally {
       exportando = false;
-      actualizar.disabled = false;
       if (vigente()) pintar();
     }
   });
-  cargar();
+  llenarFiltros();
+  pintar();
 }
 
 function vistaSeguimiento() {

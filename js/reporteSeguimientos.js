@@ -11,7 +11,7 @@ export const verificarConsultaSeguimientos = vigente => {
   if (!vigente()) throw new Error('La consulta cambió. Genera el reporte desde la vista actual.');
 };
 
-export async function consultarSeguimientos({ consultar, vista, vigente, preparar, proyectoId = '' }) {
+export async function consultarSeguimientos({ consultar, vista, vigente, preparar, proyectoId = '', incluirProyecto = () => true, confirmar = () => true, progreso = () => {} }) {
   const comprobar = () => verificarConsultaSeguimientos(vigente);
   comprobar();
   const lista = await consultar('PROYECTOS', { vista });
@@ -19,9 +19,12 @@ export async function consultarSeguimientos({ consultar, vista, vigente, prepara
   if (!Array.isArray(lista?.proyectos)) throw new Error('No se pudo verificar el alcance de proyectos.');
   const permitidos = new Map(lista.proyectos.map(p => [p.id, p]));
   if (proyectoId && !permitidos.has(proyectoId)) throw new Error('El proyecto ya no está disponible en esta vista.');
-  const ids = proyectoId ? [proyectoId] : [...permitidos.keys()];
+  const ids = [...permitidos.values()].filter(p => (!proyectoId || p.id === proyectoId) && incluirProyecto(p)).map(p => p.id);
+  if (!(await confirmar(ids.length))) return null;
+  comprobar();
+  progreso(0, ids.length);
   const filas = [];
-  let siguiente = 0, fallo;
+  let siguiente = 0, completos = 0, fallo;
   async function cargar() {
     while (siguiente < ids.length && !fallo) {
       try {
@@ -32,7 +35,8 @@ export async function consultarSeguimientos({ consultar, vista, vigente, prepara
         if (detalle?.proyecto?.id !== id || !Array.isArray(detalle.seguimiento)) {
           throw new Error('No se pudo verificar el seguimiento de un proyecto.');
         }
-        filas.push(...preparar(detalle, permitidos.get(id)));
+        for (const fila of preparar(detalle, permitidos.get(id))) filas.push(fila);
+        progreso(++completos, ids.length);
       } catch (error) {
         fallo ||= error;
       }

@@ -58,7 +58,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.22";
 
-export const VERSION = "GESTION_APP v0.15.22";
+export const VERSION = "GESTION_APP v0.15.23";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {

@@ -737,13 +737,13 @@ dialog.programar .dlg-x:hover{background:rgba(255,255,255,.3)}
 .reporte-seg-filtro summary::after { content: "▾"; flex: none; }
 .reporte-seg-menu { position: absolute; inset: calc(100% + 4px) 0 auto; z-index: 5; display: grid; gap: 6px; padding: 7px; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: 0 8px 22px #123f6d26; }
 .reporte-seg-menu input[type=search] { width: 100%; min-width: 0; padding: 5px 6px; font-size: 12px; }
-.reporte-seg-opciones { display: grid; max-height: 195px; overflow: auto; }
+.reporte-seg-opciones { display: grid; grid-template-columns: minmax(0, 1fr); max-height: 195px; overflow-y: auto; }
 .reporte-seg-opciones button { padding: 7px; border: 0; border-radius: 5px; background: transparent; color: var(--ink); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .reporte-seg-opciones button:hover, .reporte-seg-opciones button[aria-pressed="true"] { background: #eaf3ff; }
 .reporte-seg-menu p { margin: 0; }
-.reporte-seg-proyecto { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+.reporte-seg-proyecto { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
 .reporte-seg-proyecto:hover, .reporte-seg-proyecto:has(input:checked) { background: #eaf3ff; }
-.reporte-seg-proyecto input { flex: none; margin: 0; accent-color: var(--blue); }
+.reporte-seg-filtros .reporte-seg-proyecto input[type=checkbox] { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--blue); }
 .reporte-seg-proyecto span { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
 .reporte-seg-proyecto strong { font-size: 12px; color: var(--ink); }
 .reporte-seg-proyecto small { font-size: 11px; font-weight: 400; color: var(--muted); }

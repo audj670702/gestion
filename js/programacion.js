@@ -158,12 +158,12 @@ export function abrirProgramacion(contenedor, contexto, opc = {}) {
   proyectoFiltro="";participanteFiltro="";visibilidadFiltro="";
   vista = "calendario"; tipo = "TODAS"; origen = "TODAS"; q = ""; destino = "";
   caja.innerHTML = `<section class="hero"><div class="row"><h1>Programación</h1>${opc.puedeProgramar ? `<button type="button" class="btn pri sm" data-programar="">+ Programar</button>` : ""}</div></section>
-    <div class="prg-herramientas"><div class="prg-modo"><span>Modo de vista</span><div class="seg-sw" role="group" aria-label="Modo de vista"><button type="button" data-prg-vista="calendario" aria-label="Calendario" title="Calendario">${icono('calendario')}</button><button type="button" data-prg-vista="lista" aria-label="Lista" title="Lista">${icono('lista')}</button></div></div>
-      <div class="prg-busqueda">${icono('lupa')}<input type="search" id="prgBuscar" aria-label="Buscar actividades" placeholder="Buscar actividad, tipo, proyecto o lugar…" autocomplete="off" enterkeyhint="search"><button type="button" id="prgLimpiar" data-prg-limpiar aria-label="Limpiar búsqueda" title="Limpiar búsqueda" hidden>${icono('limpiar')}</button></div></div>
+    <div class="prg-controles"><div class="prg-herramientas"><div class="prg-modo"><div class="seg-sw" role="group" aria-label="Modo de vista"><button type="button" data-prg-vista="calendario" aria-label="Calendario" title="Calendario">${icono('calendario')}</button><button type="button" data-prg-vista="lista" aria-label="Lista" title="Lista">${icono('lista')}</button></div></div>
+      <div class="prg-busqueda">${icono('lupa')}<input type="search" id="prgBuscar" aria-label="Buscar actividades" placeholder="Buscar actividad, tipo, proyecto o lugar…" autocomplete="off" enterkeyhint="search"><button type="button" id="prgLimpiar" data-prg-limpiar aria-label="Limpiar búsqueda" title="Limpiar búsqueda" hidden>${icono('limpiar')}</button></div>
+    <nav class="seg sm prg-origen" id="prgOrigen" aria-label="Filtrar por origen"></nav></div>
     <div id="prgExtras" class="prg-filtros-extra"></div>
-    <nav class="seg sm prg-origen" id="prgOrigen" aria-label="Filtrar por origen"></nav>
     <nav class="seg sm prg-tipos" id="prgTipos" aria-label="Filtrar por tipo"></nav>
-    <div class="prg-resumen" id="prgResumen" role="status" aria-live="polite" aria-label="Resumen según filtros: cada repetición cuenta como una actividad"></div>
+    <div class="prg-resumen" id="prgResumen" role="status" aria-live="polite" aria-label="Resumen según filtros: cada repetición cuenta como una actividad"></div></div>
     <div id="prgNavegacion"></div><section id="prgCuerpo"></section>`;
   pintar();
 }

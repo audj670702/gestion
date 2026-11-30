@@ -1,4 +1,4 @@
-// SCaD Gestión · App · v0.15.16
+// SCaD Gestión · App · v0.15.25
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
 // v0.7.10: el responsable agrega requerimientos extraordinarios (categoría 2 o 3) y los edita; la categoría 1 y los validados no se editan.
@@ -47,8 +47,9 @@ import {
 
 import { alcanceFormulario, leerAlcance, alcanceTexto } from "./programacionAlcance.js?v=0.14.0";
 
-import { minutaEditorHtml, leerMinuta, conectarMinutaEditor, exportarActividadPdf } from "./actividadMinuta.js?v=0.15.6";
+import { minutaEditorHtml, leerMinuta, conectarMinutaEditor, exportarActividadPdf } from "./actividadMinuta.js?v=0.15.25";
 
+import { asistenciaHtml, conectarAsistencia } from "./actividadAsistencia.js?v=0.15.25";
 import { iconoGuardar, iconoEditar, iconoEliminar, iconoPdf, iconoGoogle, marcaCal, vigilarGuardado } from "./accionesUi.js?v=0.15.6";
 
 import { generarReporteProyectos, generarExcelTabla } from "./reporteProyectos.js?v=0.15.15";
@@ -58,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
 
-export const VERSION = "GESTION_APP v0.15.24";
+export const VERSION = "GESTION_APP v0.15.25";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -2226,11 +2227,15 @@ function dlgActividad(id, fechaOcurrencia = "") {
       ${cumplida(a) ? fila("Cumplimiento", esc([fecha(a.fechaCumplimiento), a.cumplidaPorNombre].filter(x => x && x !== "—").join(" · ")) + (a.notaCumplimiento ? `<br><span class="muted">${esc(a.notaCumplimiento)}</span>` : "")) : ""}
     </dl>
 
+    ${asistenciaHtml(puedeEditar(a))}
     ${minutaEditorHtml(a.minuta, puedeEditar(a))}
     ${a.minutaFecha ? `<p class="muted xs">Último guardado: ${esc(fechaHora(a.minutaFecha))}${a.minutaPorNombre ? ` · ${esc(a.minutaPorNombre)}` : ""}</p>` : ""}
     ${cumplida(a) ? `<p class="muted xs">Actividad cerrada: sólo consulta y exportación PDF.</p>` : `<p class="muted xs">Marcar cumplida guarda la minuta y cierra la actividad. Después nadie podrá modificarla ni eliminarla.</p>`}
     `, null, { textoCerrar: "Cerrar" });
   conectarMinutaEditor($("#dlgBody"));
+  conectarAsistencia($("#dlgBody"), a, a.minuta, {
+    editable: puedeEditar(a), cerrada: cumplida(a), usuarios: usuariosAsistencia()
+  });
   $("#dlgBody [data-act-pdf]").onclick = () => tarea(() => exportarActividadPdf(a, S.ctx?.eo?.nombre || S.ctx?.enteOperador?.nombre || ""));
   $("#dlg").classList.add("actividad");
   const guardarMinuta = $("#dlgBody [data-act-minuta]");
@@ -2303,19 +2308,23 @@ function dlgAnotarActividad(a) {
   }, { textoBoton: "Registrar" });
 }
 
+const usuariosAsistencia = () => S.ctx?.programacion?.gestionOpciones?.usuarios || [];
+
 function dlgCumplir(a, minuta = a.minuta) {
   dialogo(`<h3>Marcar cumplida</h3><p class="muted">${esc(titulo(a))} · ${esc(fechaCorta(a))}</p>
+    ${asistenciaHtml(true)}
     ${minutaEditorHtml(minuta, true)}
     <p class="am-cierre">Al confirmar, se guarda esta minuta y la actividad queda cumplida y cerrada. Nadie podrá modificarla ni eliminarla, incluido el administrador.</p>`,
   async () => {
     const boton = $('#dlgBody [data-dlg="ok"]');
     if (!boton || boton.disabled) return;
-    let minuta; try { minuta = leerMinuta($("#dlgBody")); } catch (error) { aviso(error.message,"bad"); return; }
+    let minuta; try { minuta = leerMinuta($("#dlgBody"), { cerrarAsistencia: true }); } catch (error) { aviso(error.message,"bad"); return; }
     boton.disabled = true;
     try { await tarea(() => api("ACT_CUMPLIR", { actividadId: a.id, revision: a.revision, minuta }), { mensajeOk: "Actividad cumplida y cerrada." }).then(trasActividad); }
     finally { boton.disabled = false; }
   }, { textoBoton: "Guardar y marcar cumplida" });
   conectarMinutaEditor($("#dlgBody"));
+  conectarAsistencia($("#dlgBody"), a, minuta, { editable: true, usuarios: usuariosAsistencia() });
 }
 
 const hhmm = d => isNaN(d) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;

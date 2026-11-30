@@ -757,3 +757,12 @@ dialog.programar .dlg-x:hover{background:rgba(255,255,255,.3)}
 .reporte-seg-confirmar::backdrop { background: #15253d73; }
 .reporte-seg-confirmar h2 { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .reporte-seg-carga .spinner { animation-duration: 2s; } }
+
+.am-asistencia{margin:12px 0;padding:10px 12px;border:1px solid #ccd9e7;border-radius:8px}
+.am-asistencia summary{cursor:pointer}
+.am-asistencia summary span{margin-inline-start:6px}
+.am-asistencia ul{list-style:none;padding:0;margin:8px 0}
+.am-asistencia li{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:5px 0}
+.am-asistencia li small{color:#526579}
+.am-asistencia [data-am-adicional]{border-top:1px solid #dbe4ee;padding-top:8px}
+.am-asistencia [data-am-adicional] .f{margin-top:8px}

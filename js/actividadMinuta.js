@@ -1,9 +1,12 @@
+import { asistenciaExportable, estadoAsistencia, resumenAsistencia, separarAsistencia } from "./actividadAsistencia.js?v=0.15.25";
+
 const amEsc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const amVacia = () => ({version:1,bloques:[]});
 export function minutaHtml(doc) {
-  if(!doc?.bloques?.length)return '<p class="muted">Sin minuta registrada.</p>';
+  const {bloques} = separarAsistencia(doc);
+  if(!bloques.length)return '<p class="muted">Sin minuta registrada.</p>';
   let html='',lista='';
-  for(const b of doc.bloques){
+  for(const b of bloques){
     const nueva=b.tipo==='li'?(b.lista==='ol'?'ol':'ul'):'';
     if(lista!==nueva){if(lista)html+=`</${lista}>`;if(nueva)html+=`<${nueva}>`;lista=nueva;}
     const texto=(b.fragmentos||[]).map(f=>{let t=amEsc(f.texto);if(f.negrita)t=`<strong>${t}</strong>`;if(f.cursiva)t=`<em>${t}</em>`;if(f.subrayado)t=`<u>${t}</u>`;if(/^https?:\/\//i.test(f.enlace||''))t=`<a href="${amEsc(f.enlace)}" target="_blank" rel="noopener noreferrer">${t}</a>`;return t;}).join('');
@@ -14,9 +17,9 @@ export function minutaHtml(doc) {
 }
 export function minutaEditorHtml(doc, editable=true) {
   const barra=editable?`<div class="am-barra" role="toolbar" aria-label="Formato de minuta"><button type="button" data-am-comando="bold" title="Negrita" aria-label="Negrita"><b>N</b></button><button type="button" data-am-comando="italic" title="Cursiva" aria-label="Cursiva"><i>C</i></button><button type="button" data-am-comando="underline" title="Subrayado" aria-label="Subrayado"><u>S</u></button><button type="button" data-am-comando="insertUnorderedList" aria-label="Lista con viñetas">• Lista</button><button type="button" data-am-comando="insertOrderedList" aria-label="Lista numerada">1. Lista</button><button type="button" data-am-comando="createLink" aria-label="Agregar enlace">↗ Enlace</button></div>`:'';
-  return `<section class="am-minuta"><h4>Minuta de la actividad</h4>${barra}<div class="am-editor" data-am-editor role="textbox" aria-label="Minuta de la actividad" aria-multiline="true" ${editable?'contenteditable="true"':'aria-readonly="true"'}>${doc?.bloques?.length?minutaHtml(doc):editable?'<p><br></p>':minutaHtml(doc)}</div>${editable?'<p class="muted xs">Resultados, acuerdos, responsables y fechas. Hasta 50,000 caracteres. La minuta es opcional.</p>':''}</section>`;
+  return `<section class="am-minuta"><h4>Minuta de la actividad</h4>${barra}<div class="am-editor" data-am-editor role="textbox" aria-label="Minuta de la actividad" aria-multiline="true" ${editable?'contenteditable="true"':'aria-readonly="true"'}>${separarAsistencia(doc).bloques.length?minutaHtml(doc):editable?'<p><br></p>':minutaHtml(doc)}</div>${editable?'<p class="muted xs">Resultados, acuerdos, responsables y fechas. Hasta 50,000 caracteres. La minuta es opcional.</p>':''}</section>`;
 }
-export function leerMinuta(root) {
+export function leerMinuta(root, { cerrarAsistencia = false } = {}) {
   const editor=root.querySelector('[data-am-editor]');if(!editor)return amVacia();
   const bloques=[];let actual=null;let total=0;
   const nuevo=(tipo='p',lista='')=>{actual={tipo,lista,fragmentos:[]};bloques.push(actual);};
@@ -35,7 +38,8 @@ export function leerMinuta(root) {
   for(const n of editor.childNodes)visitar(n);
   while(bloques.length&&!bloques[0].fragmentos.some(f=>f.texto.trim()))bloques.shift();
   while(bloques.length&&!bloques.at(-1).fragmentos.some(f=>f.texto.trim()))bloques.pop();
-  return {version:1,bloques};
+  const panel = root.querySelector("[data-am-asistencia]");
+  return panel?.asistenciaMinuta?.(bloques, cerrarAsistencia) || {version:1,bloques};
 }
 export function conectarMinutaEditor(root) {
   const editor=root.querySelector('[data-am-editor]');if(!editor?.isContentEditable)return;
@@ -60,8 +64,19 @@ export async function exportarActividadPdf(a,eo='') {
   const participantes=a.participantes?.map(p=>p.nombre).join(', ')||'Sin participantes registrados';
   const meta=[['Inicio',fecha(a.inicio||a.fecha)],['Término',fecha(a.fin)],['Proyectos',proyectos],['Responsable',a.responsableNombre],['Participantes',participantes],['Lugar',a.lugar||a.ubicacion],['Detalle',a.descripcion||a.observaciones],['Programó',a.creadoPorNombre],['Cumplimiento',cerrada?[fecha(a.fechaCumplimiento||a.cumplimiento?.fecha),a.cumplidaPorNombre||a.cumplimiento?.porNombre].filter(Boolean).join(' · '):'Pendiente']];
   for(const [k,v] of meta)if(v)texto(`${k}: ${v}`);
+  const asistencia = asistenciaExportable(a, cerrada);
+  if (asistencia) {
+    asegurar(20);
+    y += 4;
+    texto('ASISTENCIA', 12, true);
+    texto(resumenAsistencia(asistencia));
+    for (const fila of asistencia) {
+      texto([fila.nombre, fila.detalle, estadoAsistencia(fila, cerrada, true)].filter(Boolean).join(' · '));
+    }
+  }
+  asegurar(15);
   y+=4;texto('MINUTA',12,true);let num=0;
-  const bloques=a.minuta?.bloques||[];
+  const {bloques}=separarAsistencia(a.minuta);
   if(!bloques.length)texto('Sin minuta registrada.',10,false,[116,128,150]);
   for(const b of bloques){
     let x=m;asegurar(7);if(b.tipo==='li'){num=b.lista==='ol'?num+1:0;doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(b.lista==='ol'?`${num}.`:'•',m,y);x+=6;}else num=0;

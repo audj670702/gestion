@@ -56,9 +56,9 @@ import { generarReporteProyectos, generarExcelTabla } from "./reporteProyectos.j
 import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitidos, prepararReporteHitos, generarReporteHitos, ConsultaHitosCancelada } from "./reporteHitos.js?v=0.15.16";
 
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
-  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.22";
+  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
 
-export const VERSION = "GESTION_APP v0.15.23";
+export const VERSION = "GESTION_APP v0.15.24";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -1611,21 +1611,22 @@ function conectarFiltroSeguimientos(desplegable) {
   const buscar = desplegable.querySelector("input");
   const lista = desplegable.querySelector(".reporte-seg-opciones");
   const vacio = desplegable.querySelector("[role=status]");
-  const limpiar = desplegable.querySelector("[data-limpiar-proyectos]");
+  const limpiar = desplegable.querySelector("[data-restablecer-filtro]");
 
-  function opcionProyecto(opcion) {
+  function opcionMultiple(opcion) {
     const renglon = document.createElement("label");
-    renglon.className = "reporte-seg-proyecto";
+    renglon.className = "reporte-seg-opcion-multiple";
     const casilla = document.createElement("input");
     casilla.type = "checkbox";
     casilla.value = opcion.value;
     casilla.checked = opcion.selected;
     const texto = document.createElement("span");
     const codigo = document.createElement("strong");
-    codigo.textContent = opcion.dataset.codigo || opcion.value;
+    codigo.textContent = opcion.dataset.codigo || opcion.text;
     const nombre = document.createElement("small");
-    nombre.textContent = opcion.dataset.nombre || opcion.text;
-    texto.append(codigo, nombre);
+    nombre.textContent = opcion.dataset.nombre || "";
+    texto.append(codigo);
+    if (nombre.textContent) texto.append(nombre);
     renglon.append(casilla, texto);
     return renglon;
   }
@@ -1634,7 +1635,7 @@ function conectarFiltroSeguimientos(desplegable) {
     const q = norm(buscar.value).trim();
     const opciones = [...select.options].filter(opcion => norm(opcion.text).includes(q));
     lista.replaceChildren(...opciones.map(opcion => {
-      if (select.multiple) return opcionProyecto(opcion);
+      if (select.multiple) return opcionMultiple(opcion);
       const boton = document.createElement("button");
       boton.type = "button";
       boton.value = opcion.value;
@@ -1648,7 +1649,7 @@ function conectarFiltroSeguimientos(desplegable) {
   function actualizarResumen() {
     const cantidad = select.selectedOptions.length;
     const primero = select.selectedOptions[0];
-    valor.textContent = cantidad > 1 ? `${cantidad} proyectos seleccionados`
+    valor.textContent = cantidad > 1 ? `${cantidad} ${select.dataset.plural}`
       : primero?.dataset.codigo || primero?.text || select.dataset.opcionTodos;
     if (limpiar) limpiar.disabled = cantidad === 0;
   }
@@ -1731,9 +1732,9 @@ function pintarReporteSeguimientos() {
     <form class="reporte-seg-filtros">
       <label class="f reporte-seg-buscar">Buscar / filtrar<span class="rt-search pro-buscar"><input type="search" name="q" placeholder="Buscar seguimientos" autocomplete="off">
         <button type="button" class="rt-clear" data-reporte-seg-limpiar aria-label="Limpiar búsqueda" hidden>×</button></span></label>
-      ${[["proyecto", "Proyecto", "Todos"], ["estatus", "Estatus del proyecto", "Todos"],
-        ["bandera", "Bandera", "Todas"], ["instancia", "Instancia vinculada", "Todas"],
-        ["responsable", "Responsable del proyecto", "Todos"]].map(([id, etiqueta, opcion]) =>
+      ${[["proyecto", "Proyecto", "Todos", "proyectos"], ["estatus", "Estatus del proyecto", "Todos"],
+        ["bandera", "Bandera", "Todas"], ["instancia", "Instancia vinculada", "Todas", "instancias"],
+        ["responsable", "Responsable del proyecto", "Todos", "responsables"]].map(([id, etiqueta, opcion, plural]) =>
           `<div class="f reporte-seg-filtro">
             <span id="reporteSegFiltro-${id}">${etiqueta}</span>
             <details name="reporte-seg-filtros" data-filtro-seg="${id}">
@@ -1742,9 +1743,9 @@ function pintarReporteSeguimientos() {
                 <input type="search" aria-label="Buscar opciones de ${etiqueta}" placeholder="Buscar opción…" autocomplete="off">
                 <div class="reporte-seg-opciones" role="group" aria-labelledby="reporteSegFiltro-${id}"></div>
                 <p class="muted xs" role="status" hidden>Sin coincidencias.</p>
-                ${id === "proyecto" ? '<button type="button" class="rt-btn reporte-seg-todos" data-limpiar-proyectos>Restablecer a todos</button>' : ""}
+                ${plural ? `<button type="button" class="rt-btn reporte-seg-todos" data-restablecer-filtro>Restablecer a ${opcion.toLowerCase()}</button>` : ""}
               </div>
-              <select name="${id}" data-etiqueta="${etiqueta}" data-opcion-todos="${opcion}" ${id === "proyecto" ? "multiple" : ""} hidden></select>
+              <select name="${id}" data-etiqueta="${etiqueta}" data-opcion-todos="${opcion}" ${plural ? `multiple data-plural="${plural}"` : ""} hidden></select>
             </details>
           </div>`).join("")}
       <label class="f">Desde<input name="desde" type="date"></label>
@@ -1800,13 +1801,16 @@ function pintarReporteSeguimientos() {
   const exportar = [...panel.querySelectorAll("[data-seg-reporte-exportar]")];
   const contextoVista = claveReporteHitos(), vista = S.modo;
   const vigente = () => panel.isConnected && location.hash === "#/seguimientos" && hasToken() && contextoVista === claveReporteHitos();
-  const consultar = (f, { proyectos, ...opciones } = {}) => consultarSeguimientos({
-    consultar: api, vista, vigente, preparar: filasReporteSeguimientos, proyectoIds: f.proyectos,
-    incluirProyecto: p => (!proyectos || proyectos.has(p.id))
-      && (!f.estatus || claveEstatus(p) === f.estatus)
-      && (!f.responsable || String(responsableReporteId(p)) === f.responsable),
-    ...opciones
-  });
+  const consultar = (f, { proyectos, ...opciones } = {}) => {
+    const responsables = new Set(f.responsables);
+    return consultarSeguimientos({
+      consultar: api, vista, vigente, preparar: filasReporteSeguimientos, proyectoIds: f.proyectos,
+      incluirProyecto: p => (!proyectos || proyectos.has(p.id))
+        && (!f.estatus || claveEstatus(p) === f.estatus)
+        && (!responsables.size || responsables.has(String(responsableReporteId(p)))),
+      ...opciones
+    });
+  };
   let registros = [], aplicados = null, cargando = false, exportando = false, pagina = 0;
 
   const filtrosDesplegables = new Map([...form.querySelectorAll("[data-filtro-seg]")].map(
@@ -1814,9 +1818,12 @@ function pintarReporteSeguimientos() {
   ));
   const filtros = () => {
     const datos = new FormData(form);
-    const proyectos = datos.getAll("proyecto").sort();
-    datos.delete("proyecto");
-    return { ...Object.fromEntries(datos), proyectos };
+    const multiples = {};
+    for (const [campo, clave] of [["proyecto", "proyectos"], ["instancia", "instancias"], ["responsable", "responsables"]]) {
+      multiples[clave] = datos.getAll(campo).sort();
+      datos.delete(campo);
+    }
+    return { ...Object.fromEntries(datos), ...multiples };
   };
   const periodoValido = f => !f.desde || !f.hasta || f.desde <= f.hasta;
   const valor = (c, r) => valorSeguimiento(r, c.id);
@@ -1868,32 +1875,34 @@ function pintarReporteSeguimientos() {
   pintarTablaReporteSeg = pintar;
 
   function llenarFiltros() {
-    const proyectos = form.elements.proyecto;
-    const seleccionados = new Set([...proyectos.selectedOptions].map(o => o.value));
-    const ordenados = [...S.proyectos].sort((a, b) => ordenTexto.compare(a.folio || a.nombre, b.folio || b.nombre));
-    proyectos.replaceChildren(...ordenados.map(p => {
-      const opcion = new Option([p.folio, p.nombre].filter(Boolean).join(" · "), p.id, false, seleccionados.has(String(p.id)));
-      opcion.dataset.codigo = p.folio || "";
-      opcion.dataset.nombre = p.nombre || "";
-      return opcion;
-    }));
-    filtrosDesplegables.get("proyecto")();
     const opciones = {
+      proyecto: S.proyectos.map(p => [p.id, [p.folio, p.nombre].filter(Boolean).join(" · "), p.folio, p.folio ? p.nombre : ""]),
       estatus: [...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]],
       bandera: Object.entries(SEG_BANDERAS).map(([id, b]) => [id, b.nombre]),
       instancia: [
         ...registros.flatMap(r => r.instancias.map(i => [i.id, i.nombre])),
-        ...instanciasActivas().filter(i => i.id && etiquetaIns(i)).map(i => [i.id, etiquetaIns(i)])
+        ...instanciasActivas().filter(i => i.id && etiquetaIns(i)).map(i => [i.id, etiquetaIns(i), i.siglas, i.siglas ? i.nombre : ""])
       ],
       responsable: S.proyectos.map(p => [responsableReporteId(p), responsable(p) || "Sin asignar"])
     };
     for (const [campo, pares] of Object.entries(opciones)) {
-      const select = form.elements[campo], anterior = select.value;
-      const catalogo = new Map(pares.map(([id, etiqueta]) => [String(id), etiqueta]));
-      if (anterior && !catalogo.has(anterior)) catalogo.set(anterior, select.selectedOptions[0].text);
-      const valores = [...catalogo].sort((a, b) => a[1].localeCompare(b[1], "es", { numeric: true }));
-      select.replaceChildren(new Option(select.dataset.opcionTodos, ""), ...valores.map(([id, etiqueta]) => new Option(etiqueta, id)));
-      if (valores.some(([id]) => String(id) === anterior)) select.value = anterior;
+      const select = form.elements[campo];
+      const seleccionados = new Map([...select.selectedOptions].filter(o => o.value).map(o => [o.value, o]));
+      const catalogo = new Map(pares.map(([id, etiqueta, codigo, nombre]) => [String(id), { etiqueta, codigo, nombre }]));
+      if (campo !== "proyecto") {
+        for (const [id, anterior] of seleccionados) {
+          if (!catalogo.has(id)) catalogo.set(id, { etiqueta: anterior.text, ...anterior.dataset });
+        }
+      }
+      const valores = [...catalogo].sort((a, b) => ordenTexto.compare(a[1].etiqueta, b[1].etiqueta));
+      const elementos = valores.map(([id, { etiqueta, codigo, nombre }]) => {
+        const opcion = new Option(etiqueta, id, false, seleccionados.has(id));
+        opcion.dataset.codigo = codigo || "";
+        opcion.dataset.nombre = nombre || "";
+        return opcion;
+      });
+      if (!select.multiple) elementos.unshift(new Option(select.dataset.opcionTodos, "", true, !seleccionados.size));
+      select.replaceChildren(...elementos);
       filtrosDesplegables.get(campo)();
     }
   }
@@ -1990,7 +1999,7 @@ function pintarReporteSeguimientos() {
         if (!el.multiple) return `${el.dataset.etiqueta} · ${el.selectedOptions[0].text}`;
         const opciones = [...el.selectedOptions];
         const codigos = opciones.slice(0, 8).map(o => o.dataset.codigo || o.text);
-        return `Proyectos · ${codigos.join(", ")}${opciones.length > 8 ? ` y ${opciones.length - 8} más` : ""}`;
+        return `${el.dataset.etiqueta} · ${codigos.join(", ")}${opciones.length > 8 ? ` y ${opciones.length - 8} más` : ""}`;
       });
     const cols = columnasVisibles();
     const permitidas = filasExportables(filasConsulta(cols));

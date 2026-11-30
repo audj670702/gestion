@@ -62,11 +62,13 @@ const normalizarBusqueda = texto => String(texto ?? '').normalize('NFD').replace
 export function filtrarSeguimientos(filas, f) {
   const q = normalizarBusqueda(f.q).trim();
   const proyectos = new Set(f.proyectos || (f.proyecto ? [f.proyecto] : []));
+  const instancias = new Set(f.instancias || (f.instancia ? [f.instancia] : []));
+  const responsables = new Set(f.responsables || (f.responsable ? [f.responsable] : []));
   return filas.filter(r => (!proyectos.size || proyectos.has(r.proyectoId))
     && (!f.estatus || f.estatus === r.estatusId)
     && (!f.bandera || f.bandera === r.banderaId)
-    && (!f.instancia || r.instancias.some(i => i.id === f.instancia))
-    && (!f.responsable || f.responsable === r.responsableId)
+    && (!instancias.size || r.instancias.some(i => instancias.has(String(i.id))))
+    && (!responsables.size || responsables.has(String(r.responsableId)))
     && (!q || normalizarBusqueda(COLUMNAS_SEGUIMIENTO.map(([campo]) => valorSeguimiento(r, campo)).join(' ')).includes(q))
     && (!(f.desde || f.hasta) || (r.dia && (!f.desde || r.dia >= f.desde) && (!f.hasta || r.dia <= f.hasta))));
 }

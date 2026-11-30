@@ -120,3 +120,14 @@ test('la consulta múltiple abre solo los proyectos seleccionados y autorizados'
   assert.deepEqual(filtrarSeguimientos(filas, { proyectos: ['c', 'a'] }), [filas[0], filas[2]]);
   assert.deepEqual(filtrarSeguimientos(filas, { proyectos: [] }), filas);
 });
+
+test('instancias y responsables admiten varias opciones y se combinan entre sí', () => {
+  const filas = [
+    { responsableId: 'r1', instancias: [{ id: 'i2' }] },
+    { responsableId: 'r2', instancias: [{ id: 'i3' }, { id: 'i1' }] },
+    { responsableId: 'r3', instancias: [{ id: 'i1' }] },
+    { responsableId: 'r1', instancias: [{ id: 'i3' }] }
+  ];
+  assert.deepEqual(filtrarSeguimientos(filas, { responsables: ['r1', 'r2'], instancias: ['i1', 'i2'] }), filas.slice(0, 2));
+  assert.deepEqual(filtrarSeguimientos(filas, { responsables: [], instancias: [] }), filas);
+});

@@ -100,3 +100,23 @@ test('la confirmación ocurre después de acotar proyectos autorizados y antes d
   assert.deepEqual(llamadas, [['PROYECTOS', undefined], ['PROYECTOS', undefined], ['PROYECTO', 'abierto']]);
   assert.deepEqual(avances, [[0, 1], [1, 1]]);
 });
+
+test('la consulta múltiple abre solo los proyectos seleccionados y autorizados', async () => {
+  const pedidos = [];
+  const opciones = {
+    vista: 'DIRECCION', vigente: () => true,
+    consultar: async (accion, datos) => {
+      if (accion === 'PROYECTOS') return { proyectos: ['a', 'b', 'c'].map(id => ({ id })) };
+      pedidos.push(datos.proyectoId);
+      return { proyecto: { id: datos.proyectoId }, seguimiento: [] };
+    },
+    preparar: detalle => detalle.seguimiento
+  };
+  await consultarSeguimientos({ ...opciones, proyectoIds: ['c', 'a'] });
+  assert.deepEqual(pedidos, ['a', 'c']);
+  await assert.rejects(consultarSeguimientos({ ...opciones, proyectoIds: ['c', 'ajeno'] }), /ya no está disponible/);
+  assert.deepEqual(pedidos, ['a', 'c']);
+  const filas = ['a', 'b', 'c'].map(proyectoId => ({ proyectoId }));
+  assert.deepEqual(filtrarSeguimientos(filas, { proyectos: ['c', 'a'] }), [filas[0], filas[2]]);
+  assert.deepEqual(filtrarSeguimientos(filas, { proyectos: [] }), filas);
+});

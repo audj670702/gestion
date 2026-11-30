@@ -11,15 +11,16 @@ export const verificarConsultaSeguimientos = vigente => {
   if (!vigente()) throw new Error('La consulta cambió. Genera el reporte desde la vista actual.');
 };
 
-export async function consultarSeguimientos({ consultar, vista, vigente, preparar, proyectoId = '', incluirProyecto = () => true, confirmar = () => true, progreso = () => {} }) {
+export async function consultarSeguimientos({ consultar, vista, vigente, preparar, proyectoId = '', proyectoIds = proyectoId ? [proyectoId] : [], incluirProyecto = () => true, confirmar = () => true, progreso = () => {} }) {
   const comprobar = () => verificarConsultaSeguimientos(vigente);
   comprobar();
   const lista = await consultar('PROYECTOS', { vista });
   comprobar();
   if (!Array.isArray(lista?.proyectos)) throw new Error('No se pudo verificar el alcance de proyectos.');
   const permitidos = new Map(lista.proyectos.map(p => [p.id, p]));
-  if (proyectoId && !permitidos.has(proyectoId)) throw new Error('El proyecto ya no está disponible en esta vista.');
-  const ids = [...permitidos.values()].filter(p => (!proyectoId || p.id === proyectoId) && incluirProyecto(p)).map(p => p.id);
+  const seleccionados = new Set(proyectoIds);
+  if (proyectoIds.some(id => !permitidos.has(id))) throw new Error('El proyecto ya no está disponible en esta vista.');
+  const ids = [...permitidos.values()].filter(p => (!seleccionados.size || seleccionados.has(p.id)) && incluirProyecto(p)).map(p => p.id);
   if (!(await confirmar(ids.length))) return null;
   comprobar();
   progreso(0, ids.length);
@@ -60,7 +61,8 @@ const normalizarBusqueda = texto => String(texto ?? '').normalize('NFD').replace
 
 export function filtrarSeguimientos(filas, f) {
   const q = normalizarBusqueda(f.q).trim();
-  return filas.filter(r => (!f.proyecto || f.proyecto === r.proyectoId)
+  const proyectos = new Set(f.proyectos || (f.proyecto ? [f.proyecto] : []));
+  return filas.filter(r => (!proyectos.size || proyectos.has(r.proyectoId))
     && (!f.estatus || f.estatus === r.estatusId)
     && (!f.bandera || f.bandera === r.banderaId)
     && (!f.instancia || r.instancias.some(i => i.id === f.instancia))

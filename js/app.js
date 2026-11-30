@@ -56,9 +56,9 @@ import { generarReporteProyectos, generarExcelTabla } from "./reporteProyectos.j
 import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitidos, prepararReporteHitos, generarReporteHitos, ConsultaHitosCancelada } from "./reporteHitos.js?v=0.15.16";
 
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
-  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.21";
+  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.22";
 
-export const VERSION = "GESTION_APP v0.15.21";
+export const VERSION = "GESTION_APP v0.15.22";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -1611,11 +1611,30 @@ function conectarFiltroSeguimientos(desplegable) {
   const buscar = desplegable.querySelector("input");
   const lista = desplegable.querySelector(".reporte-seg-opciones");
   const vacio = desplegable.querySelector("[role=status]");
+  const limpiar = desplegable.querySelector("[data-limpiar-proyectos]");
+
+  function opcionProyecto(opcion) {
+    const renglon = document.createElement("label");
+    renglon.className = "reporte-seg-proyecto";
+    const casilla = document.createElement("input");
+    casilla.type = "checkbox";
+    casilla.value = opcion.value;
+    casilla.checked = opcion.selected;
+    const texto = document.createElement("span");
+    const codigo = document.createElement("strong");
+    codigo.textContent = opcion.dataset.codigo || opcion.value;
+    const nombre = document.createElement("small");
+    nombre.textContent = opcion.dataset.nombre || opcion.text;
+    texto.append(codigo, nombre);
+    renglon.append(casilla, texto);
+    return renglon;
+  }
 
   function mostrarOpciones() {
     const q = norm(buscar.value).trim();
     const opciones = [...select.options].filter(opcion => norm(opcion.text).includes(q));
     lista.replaceChildren(...opciones.map(opcion => {
+      if (select.multiple) return opcionProyecto(opcion);
       const boton = document.createElement("button");
       boton.type = "button";
       boton.value = opcion.value;
@@ -1626,9 +1645,34 @@ function conectarFiltroSeguimientos(desplegable) {
     vacio.hidden = opciones.length > 0;
   }
 
+  function actualizarResumen() {
+    const cantidad = select.selectedOptions.length;
+    const primero = select.selectedOptions[0];
+    valor.textContent = cantidad > 1 ? `${cantidad} proyectos seleccionados`
+      : primero?.dataset.codigo || primero?.text || select.dataset.opcionTodos;
+    if (limpiar) limpiar.disabled = cantidad === 0;
+  }
+
   function sincronizar() {
-    valor.textContent = select.selectedOptions[0]?.text || select.dataset.opcionTodos;
+    actualizarResumen();
     if (desplegable.open) mostrarOpciones();
+  }
+
+  const notificar = () => select.dispatchEvent(new Event("change", { bubbles: true }));
+  if (select.multiple) {
+    lista.addEventListener("change", ({ target }) => {
+      const opcion = [...select.options].find(o => o.value === target.value);
+      if (!opcion) return;
+      opcion.selected = target.checked;
+      actualizarResumen();
+      notificar();
+    });
+    limpiar.addEventListener("click", () => {
+      select.selectedIndex = -1;
+      buscar.focus();
+      sincronizar();
+      notificar();
+    });
   }
 
   function cerrar() {
@@ -1653,7 +1697,7 @@ function conectarFiltroSeguimientos(desplegable) {
     }
     if (e.target === buscar && (e.key === "ArrowDown" || e.key === "Enter")) {
       e.preventDefault();
-      const primero = lista.querySelector("button");
+      const primero = lista.querySelector("button, input");
       if (e.key === "Enter") primero?.click();
       else primero?.focus();
     }
@@ -1665,7 +1709,7 @@ function conectarFiltroSeguimientos(desplegable) {
     select.value = opcion.value;
     cerrar();
     sincronizar();
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    notificar();
   });
   return sincronizar;
 }
@@ -1685,7 +1729,7 @@ function pintarReporteSeguimientos() {
     <header class="hero"><div class="row wrap"><h1 style="margin-right:auto">Reporte de seguimientos</h1>
       ${botonesExportar("data-seg-reporte-exportar")}</div></header>
     <form class="reporte-seg-filtros">
-      <label class="f">Buscar / filtrar<span class="rt-search pro-buscar"><input type="search" name="q" placeholder="Buscar seguimientos" autocomplete="off">
+      <label class="f reporte-seg-buscar">Buscar / filtrar<span class="rt-search pro-buscar"><input type="search" name="q" placeholder="Buscar seguimientos" autocomplete="off">
         <button type="button" class="rt-clear" data-reporte-seg-limpiar aria-label="Limpiar búsqueda" hidden>×</button></span></label>
       ${[["proyecto", "Proyecto", "Todos"], ["estatus", "Estatus del proyecto", "Todos"],
         ["bandera", "Bandera", "Todas"], ["instancia", "Instancia vinculada", "Todas"],
@@ -1698,14 +1742,17 @@ function pintarReporteSeguimientos() {
                 <input type="search" aria-label="Buscar opciones de ${etiqueta}" placeholder="Buscar opción…" autocomplete="off">
                 <div class="reporte-seg-opciones" role="group" aria-labelledby="reporteSegFiltro-${id}"></div>
                 <p class="muted xs" role="status" hidden>Sin coincidencias.</p>
+                ${id === "proyecto" ? '<button type="button" class="rt-btn reporte-seg-todos" data-limpiar-proyectos>Restablecer a todos</button>' : ""}
               </div>
-              <select name="${id}" data-etiqueta="${etiqueta}" data-opcion-todos="${opcion}" hidden></select>
+              <select name="${id}" data-etiqueta="${etiqueta}" data-opcion-todos="${opcion}" ${id === "proyecto" ? "multiple" : ""} hidden></select>
             </details>
           </div>`).join("")}
       <label class="f">Desde<input name="desde" type="date"></label>
       <label class="f">Hasta<input name="hasta" type="date"></label>
-      <button type="reset" class="rt-btn">Limpiar filtros</button>
-      <button type="submit" class="btn pri" data-seg-reporte-consultar>Consultar</button>
+      <div class="reporte-seg-acciones">
+        <button type="reset" class="rt-btn">Limpiar filtros</button>
+        <button type="submit" class="btn pri" data-seg-reporte-consultar>Consultar</button>
+      </div>
     </form>
     <div class="rt-bar" data-reporte-seg-controles hidden>
       ${filtroSeleccionHTML(tipo)}
@@ -1754,7 +1801,7 @@ function pintarReporteSeguimientos() {
   const contextoVista = claveReporteHitos(), vista = S.modo;
   const vigente = () => panel.isConnected && location.hash === "#/seguimientos" && hasToken() && contextoVista === claveReporteHitos();
   const consultar = (f, { proyectos, ...opciones } = {}) => consultarSeguimientos({
-    consultar: api, vista, vigente, preparar: filasReporteSeguimientos, proyectoId: f.proyecto,
+    consultar: api, vista, vigente, preparar: filasReporteSeguimientos, proyectoIds: f.proyectos,
     incluirProyecto: p => (!proyectos || proyectos.has(p.id))
       && (!f.estatus || claveEstatus(p) === f.estatus)
       && (!f.responsable || String(responsableReporteId(p)) === f.responsable),
@@ -1765,7 +1812,12 @@ function pintarReporteSeguimientos() {
   const filtrosDesplegables = new Map([...form.querySelectorAll("[data-filtro-seg]")].map(
     desplegable => [desplegable.dataset.filtroSeg, conectarFiltroSeguimientos(desplegable)]
   ));
-  const filtros = () => Object.fromEntries(new FormData(form));
+  const filtros = () => {
+    const datos = new FormData(form);
+    const proyectos = datos.getAll("proyecto").sort();
+    datos.delete("proyecto");
+    return { ...Object.fromEntries(datos), proyectos };
+  };
   const periodoValido = f => !f.desde || !f.hasta || f.desde <= f.hasta;
   const valor = (c, r) => valorSeguimiento(r, c.id);
   const columnasVisibles = () => columnas.filter(c => visibles.has(c.id));
@@ -1816,8 +1868,17 @@ function pintarReporteSeguimientos() {
   pintarTablaReporteSeg = pintar;
 
   function llenarFiltros() {
+    const proyectos = form.elements.proyecto;
+    const seleccionados = new Set([...proyectos.selectedOptions].map(o => o.value));
+    const ordenados = [...S.proyectos].sort((a, b) => ordenTexto.compare(a.folio || a.nombre, b.folio || b.nombre));
+    proyectos.replaceChildren(...ordenados.map(p => {
+      const opcion = new Option([p.folio, p.nombre].filter(Boolean).join(" · "), p.id, false, seleccionados.has(String(p.id)));
+      opcion.dataset.codigo = p.folio || "";
+      opcion.dataset.nombre = p.nombre || "";
+      return opcion;
+    }));
+    filtrosDesplegables.get("proyecto")();
     const opciones = {
-      proyecto: S.proyectos.map(p => [p.id, [p.folio, p.nombre].filter(Boolean).join(" · ")]),
       estatus: [...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]],
       bandera: Object.entries(SEG_BANDERAS).map(([id, b]) => [id, b.nombre]),
       instancia: [
@@ -1925,7 +1986,12 @@ function pintarReporteSeguimientos() {
     const f = aplicados;
     if (!periodoValido(f)) return;
     const criterios = [...form.querySelectorAll("select")].filter(el => el.value)
-      .map(el => `${el.dataset.etiqueta} · ${el.selectedOptions[0].textContent}`);
+      .map(el => {
+        if (!el.multiple) return `${el.dataset.etiqueta} · ${el.selectedOptions[0].text}`;
+        const opciones = [...el.selectedOptions];
+        const codigos = opciones.slice(0, 8).map(o => o.dataset.codigo || o.text);
+        return `Proyectos · ${codigos.join(", ")}${opciones.length > 8 ? ` y ${opciones.length - 8} más` : ""}`;
+      });
     const cols = columnasVisibles();
     const permitidas = filasExportables(filasConsulta(cols));
     const orden = new Map(permitidas.map((r, i) => [r.id, i]));

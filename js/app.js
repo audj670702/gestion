@@ -1,4 +1,4 @@
-// SCaD Gestión · App · v0.15.26
+// SCaD Gestión · App · v0.15.27
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
 // v0.7.10: el responsable agrega requerimientos extraordinarios (categoría 2 o 3) y los edita; la categoría 1 y los validados no se editan.
@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
 
-export const VERSION = "GESTION_APP v0.15.26";
+export const VERSION = "GESTION_APP v0.15.27";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {

@@ -778,3 +778,16 @@ dialog.programar .dlg-x:hover{background:rgba(255,255,255,.3)}
 .am-asistencia li small{color:#526579}
 .am-asistencia [data-am-adicional]{border-top:1px solid #dbe4ee;padding-top:8px}
 .am-asistencia [data-am-adicional] .f{margin-top:8px}
+
+/* Menú de opciones · v0.15.28 */
+.menu-icon{width:22px;height:22px;flex:0 0 22px;color:#365a78;pointer-events:none}
+.menu-acts button,.menu-acts a{display:flex;align-items:center;gap:10px;min-height:44px}
+.menu-acts a{border-radius:9px;padding:10px 8px;font:inherit;font-size:14px;color:var(--ink);text-decoration:none}
+.menu-acts a:hover{background:var(--bg)}
+.menu-acts [hidden]{display:none}
+.menu-acts .whatsapp{color:#16843e}
+.menu-modo.on{background:#edf4fc;color:var(--blue)}
+.menu-modo.on .menu-icon{color:currentColor}
+.menu-acts .danger .menu-icon{color:currentColor}
+.menu-acts .menu-legal{border-top:1px solid var(--line);border-radius:0;margin-top:4px;padding-top:12px}
+.menu-acts button:focus-visible,.menu-acts a:focus-visible,.menu-modo:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}

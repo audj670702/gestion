@@ -1,4 +1,4 @@
-// SCaD Gestión · App · v0.15.28
+// SCaD Gestión · App · v0.15.29
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
 // v0.7.10: el responsable agrega requerimientos extraordinarios (categoría 2 o 3) y los edita; la categoría 1 y los validados no se editan.
@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
 
-export const VERSION = "GESTION_APP v0.15.28";
+export const VERSION = "GESTION_APP v0.15.29";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -1479,7 +1479,9 @@ const SEG_COLS = [
   { id: "bandera", t: "Bandera", v: s => SEG_BANDERAS[banderaSeg(s)].nombre },
   { id: "fecha", t: "Fecha", v: s => fechaHora(s.fechaRegistro), orden: s => fechaOrden(s.fechaRegistro) },
   { id: "autor", t: "Autor", v: autorSeg },
-  { id: "ref", t: "Referencia", v: s => s.referenciaEtiqueta || "Proyecto en general" },
+  { id: "ref", t: "Categoría", v: s => s.referenciaId || s.referenciaEtiqueta
+    ? "Requerimiento" + (s.referenciaEtiqueta ? " · " + s.referenciaEtiqueta : "")
+    : "Anotación del proyecto" },
   { id: "actividad", t: "Actividad", v: s => s.actividadEtiqueta || "" },
   { id: "instancias", t: "Instancias", v: instanciasSeg },
   { id: "visible", t: "Visible para instancia", v: s => s.visibleCliente ? "Sí" : "No" },
@@ -2047,7 +2049,14 @@ function vistaSeguimiento() {
   return `${abierto ? `<div class="card compose">
       <label class="f">Nuevo seguimiento<textarea id="segNota" rows="3" maxlength="2000" placeholder="Escribe una anotación del proyecto: gestiones, acuerdos, llamadas…"></textarea></label>
       <div class="row wrap">
-        <select id="segReq"><option value="">Proyecto en general</option>${S.det.checklist.map(x => `<option value="${esc(x.id)}">${esc(x.etiqueta)}</option>`).join("")}</select>
+        <label class="f">Categoría<select id="segCategoria">
+          <option value="proyecto">Anotación del proyecto</option>
+          <option value="requerimiento"${S.det.checklist.length ? "" : " disabled"}>Vinculado a un requerimiento</option>
+        </select></label>
+        <label class="f" id="segReqCampo" hidden>Requerimiento<select id="segReq" disabled>
+          <option value="">Selecciona un requerimiento</option>
+          ${S.det.checklist.map(x => `<option value="${esc(x.id)}">${esc(x.etiqueta)}</option>`).join("")}
+        </select></label>
         ${actsDe(p.id).length ? `<select id="segAct"><option value="">Sin relacionar con actividad</option>${actsDe(p.id).map(a => `<option value="${esc(idDe(a))}" data-cumplible="${puedeCumplir(a) ? 1 : ""}">${esc(fechaCorta(a))} · ${esc(titulo(a))}${cumplida(a) ? " (cumplida)" : ""}</option>`).join("")}</select>` : ""}
       </div>
     ${selectorInstanciasSeg("segInstancias")}
@@ -2840,9 +2849,16 @@ document.addEventListener("click", e => {
   if (d.ver) { consultarArchivo(d.ver, "visualizar"); return; }
   if (d.descargar) { consultarArchivo(d.descargar, "descargar"); return; }
   if (d.act === "anotarGeneral") {
-    const actividadId = $("#segAct")?.value || "", cumpleActividad = !!actividadId && $("#segCumple").checked;
-    tarea(() => api("ANOTAR", { proyectoId: S.det.proyecto.id, prqId: $("#segReq").value, nota: $("#segNota").value, instanciasIds: leerInstanciasSeg("segInstancias"), visibleCliente: $("#segVis").checked, actividadId, cumpleActividad }))
-      .then(async r => { if (r && cumpleActividad) await recargarActividades(); return trasCambio(r); });
+    const vinculado = $("#segCategoria").value === "requerimiento";
+    const requerimiento = $("#segReq");
+    if (vinculado && !requerimiento.reportValidity()) return;
+    const actividad = $("#segAct")?.selectedOptions[0];
+    const actividadId = actividad?.value || "";
+    const cumpleActividad = !!actividad?.dataset.cumplible && $("#segCumple").checked;
+    t.disabled = true;
+    tarea(() => api("ANOTAR", { proyectoId: S.det.proyecto.id, prqId: vinculado ? requerimiento.value : "", nota: $("#segNota").value, instanciasIds: leerInstanciasSeg("segInstancias"), visibleCliente: $("#segVis").checked, actividadId, cumpleActividad }))
+      .then(async r => { if (r && cumpleActividad) await recargarActividades(); return trasCambio(r); })
+      .finally(() => { t.disabled = false; });
   }
 });
 document.addEventListener("change", e => {
@@ -2900,6 +2916,14 @@ document.addEventListener("change", e => {
     pintarReqTabla(); return;
   }
   if (e.target.id === "dNom") $("#dMedioBox").hidden = !e.target.checked;
+  if (e.target.id === "segCategoria") {
+    const vinculado = e.target.value === "requerimiento";
+    const requerimiento = $("#segReq");
+    $("#segReqCampo").hidden = !vinculado;
+    requerimiento.disabled = !vinculado;
+    requerimiento.required = vinculado;
+    $("#segVisTxt").textContent = etiquetaVisible(vinculado ? requerimiento.value : "");
+  }
   if (e.target.id === "segReq") $("#segVisTxt").textContent = etiquetaVisible(e.target.value);
   if (e.target.id === "segAct") $("#segCumpleBox").hidden = !e.target.selectedOptions[0]?.dataset.cumplible;
   if (e.target.id === "aTodo") { $("#aHoraIni").disabled = $("#aHoraFin").disabled = e.target.checked; }

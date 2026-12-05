@@ -1,4 +1,4 @@
-// SCaD Gestión · App · v0.15.31
+// SCaD Gestión · App · v0.15.32
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
 // v0.7.10: el responsable agrega requerimientos extraordinarios (categoría 2 o 3) y los edita; la categoría 1 y los validados no se editan.
@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
 
-export const VERSION = "GESTION_APP v0.15.31";
+export const VERSION = "GESTION_APP v0.15.32";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -632,16 +632,16 @@ function resumenProyectos(desdeInicio = false) {
   const suma = k => P.reduce((n, p) => n + (p.checklist?.[k] || 0), 0);
   const indicadores = [
     ["proyectos", "Proyectos", P.length, ""],
-    ["enProceso", "En proceso", P.filter(p => p.estatus === "EN_PROCESO").length, ""],
-    ["entregados", "Por revisar", suma("entregados"), "warn"],
-    ["vencidos", "Vencidos", suma("vencidos"), "bad"],
-    ["porVencer", `Vencen en ${S.ctx.reglas?.diasRiesgo || 3} días`, suma("porVencer"), "amber"]
+    ["enProceso", "Proyectos en proceso", P.filter(p => p.estatus === "EN_PROCESO").length, ""],
+    ["entregados", "Requerimientos por revisar", suma("entregados"), "warn"],
+    ["vencidos", "Requerimientos vencidos", suma("vencidos"), "bad"],
+    ["porVencer", `Requerimientos que vencen en ${S.ctx.reglas?.diasRiesgo || 3} días`, suma("porVencer"), "amber"]
   ];
   const filtro = desdeInicio ? `<details class="kpi-filtro">
     <summary aria-label="Filtrar proyectos por estatus" title="Filtrar proyectos por estatus"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg></summary>
     <div class="kpi-estatus" role="group" aria-label="Estatus de proyectos">${[["TODOS", "Todos"], ...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]].map(([valor, etiqueta]) => `<button type="button" data-proestatus="${esc(valor)}" data-estatus="${esc(valor)}">${esc(etiqueta)}</button>`).join("")}</div>
   </details>` : "";
-  return `<div class="kpis${desdeInicio ? " con-filtro" : ""}" role="group" aria-label="Filtrar proyectos por resumen">
+  return `<div class="kpis${desdeInicio ? " con-filtro" : ""}" role="group" aria-label="Resumen de proyectos y requerimientos">
     ${indicadores.map(([clave, etiqueta, total, clase]) => `<button type="button" class="kpi ${clase}" ${clave === "enProceso" ? 'data-proestatus="EN_PROCESO"' : `data-resumen="${clave}"`}
       ${desdeInicio ? "" : `aria-pressed="${clave === "enProceso" ? S.estatus === "EN_PROCESO" && S.resumen === "proyectos" : S.resumen === clave && (clave !== "proyectos" || S.estatus === "TODOS")}" aria-controls="cards"`}><b>${total}</b><span>${etiqueta}</span></button>`).join("")}
     ${filtro}
@@ -722,10 +722,10 @@ function pintarLista() {
       </select>
       ${tipos.length > 1 ? `<select id="fTipo" aria-label="Tipo de proyecto"><option value="">Todos los tipos</option>${tipos.map(t => `<option value="${esc(t.clave)}" ${S.tipo === t.clave ? "selected" : ""}>${esc(t.etiqueta)}</option>`).join("")}</select>` : ""}` : ""}
     </div>
+    <nav class="tabs tabs-azules" aria-label="Vista de proyectos">
+      ${["tarjetas", "tabla", "hitos"].map(v => `<button type="button" class="${configuracionPro.modo === v ? "on" : ""}" data-pro-vista="${v}" aria-pressed="${configuracionPro.modo === v}">${v === "hitos" ? "Reporte por hitos" : v === "tabla" ? "Tabla" : "Tarjetas"}</button>`).join("")}
+    </nav>
     <div class="pro-tabla-bar">
-      <div role="group" aria-label="Vista de proyectos" class="pro-tabla-vistas">
-        ${["tarjetas", "tabla", "hitos"].map(v => `<button type="button" class="rt-btn" data-pro-vista="${v}" aria-pressed="${configuracionPro.modo === v}">${v === "hitos" ? "Reporte por hitos" : v === "tabla" ? "Tabla" : "Tarjetas"}</button>`).join("")}
-      </div>
       ${configuracionPro.modo !== "tarjetas" ? filtroSeleccionHTML("pro") : ""}
       ${configuracionPro.modo === "hitos" ? `<button type="button" class="rt-btn" data-hitos-actualizar>Actualizar hitos</button><span class="muted xs" id="hitosProgreso" aria-live="polite"></span>` : ""}
       ${configuracionPro.modo === "tabla" ? `<button type="button" class="rt-btn" data-pro-columnas aria-controls="proColumnas" aria-expanded="false">Columnas</button>` : ""}
@@ -860,7 +860,7 @@ function pintarProyecto() {
       </div>
     </section>
     ${vistaHitos()}
-    <nav class="tabs pry-tabs" aria-label="Secciones del proyecto">${tabs.map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" aria-pressed="${S.tab === k}" data-tab="${k}">${t}</button>`).join("")}</nav>
+    <nav class="tabs tabs-azules" aria-label="Secciones del proyecto">${tabs.map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" aria-pressed="${S.tab === k}" data-tab="${k}">${t}</button>`).join("")}</nav>
     <section id="tabBody">${{ checklist: vistaChecklist, seguimiento: vistaSeguimiento, agenda: vistaAgenda, ficha: vistaFicha }[S.tab]()}</section>`;
   actualizarCasillaCabecera($("#tabBody"));
   const tarjeta = $("#segNuevo");

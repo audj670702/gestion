@@ -123,9 +123,9 @@ button.card:hover{border-color:var(--blue)}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:12px 0}
 .tabs button{border:0;background:none;padding:10px 12px;font:600 14px inherit;font-family:inherit;color:var(--muted);border-bottom:2px solid transparent;cursor:pointer}
 .tabs button.on{color:var(--blue);border-bottom-color:var(--blue)}
-.pry-tabs{background:linear-gradient(90deg,var(--cyan),var(--blue));border:0;border-radius:10px;padding:4px;overflow-x:auto}
-.pry-tabs button{color:white;border:0;border-radius:7px;white-space:nowrap}
-.pry-tabs button.on{background:white;color:var(--blue)}
+.tabs-azules{background:linear-gradient(90deg,var(--cyan),var(--blue));border:0;border-radius:10px;padding:4px;overflow-x:auto}
+.tabs-azules button{color:white;border:0;border-radius:7px;white-space:nowrap}
+.tabs-azules button.on{background:white;color:var(--blue)}
 .seg-nuevo-cabecera{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .seg-plegar{display:flex;align-items:center;gap:8px;background:none;border:0;padding:6px 0;color:inherit;font:inherit;font-weight:700;cursor:pointer}
 .seg-plegar::before{content:"";border:solid currentColor;border-width:0 2px 2px 0;padding:3px;transform:rotate(-45deg)}
@@ -731,10 +731,10 @@ dialog.programar .dlg-x:hover{background:rgba(255,255,255,.3)}
 .pro-buscar .rt-clear{flex:none;width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:var(--muted);font:21px/1 system-ui;cursor:pointer}
 .pro-buscar .rt-clear:hover{background:#eaf3ff;color:var(--ink)}
 .pro-buscar input::-webkit-search-cancel-button{display:none}
-.pro-tabla-bar,.pro-tabla-vistas{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pro-tabla-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pro-tabla-bar{margin:0 0 10px}
 .pro-tabla-bar .conteo{margin-left:auto}
-.pro-tabla-vistas .rt-btn[aria-pressed="true"]{background:#eaf3ff;border-color:var(--blue);color:#165b9d;font-weight:700}
+
 .pro-columnas{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;padding:10px}
 .pro-columnas p{margin:0 0 8px}
 .pro-columnas ul{list-style:none;max-height:235px;overflow:auto;margin:0;padding:0}

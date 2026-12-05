@@ -617,6 +617,18 @@ button.seg-flag:hover,button.seg-flag:focus-visible{background:var(--bg)}
 .seg-instancias-vinculadas button{flex:none;width:28px;height:28px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--ink);cursor:pointer;font-size:1.15rem;line-height:1}
 .seg-instancias-vinculadas button:hover,.seg-instancias-vinculadas button:focus-visible{background:#dbeafe}
 .seg-instancias [hidden]{display:none}
+.seg-selectores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;margin-block:8px}
+.seg-selectores .seg-instancias{margin:0}
+.seg-selectores summary{cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:.8rem;font-weight:600;overflow-wrap:anywhere}
+.seg-selectores summary span{color:var(--muted);font-weight:400;margin-inline-start:4px}
+.seg-selectores .seg-instancias-opciones{padding:6px}
+.seg-selectores .seg-instancias-opciones input[type=search]{min-width:0;padding:4px 6px;font-size:.75rem}
+.seg-selectores .seg-instancias-lista{margin-top:4px}
+.seg-selectores .seg-instancias-lista .check,.seg-selectores .seg-instancias-vinculadas li{font-size:.75rem}
+.seg-categoria button{border:0;border-radius:5px;background:transparent;text-align:left;padding:4px 6px;color:inherit;font:inherit;font-size:.75rem;overflow-wrap:anywhere;cursor:pointer}
+.seg-categoria button:hover,.seg-categoria button[aria-pressed=true]{background:#eff6ff}
+.seg-categoria [hidden]{display:none}
+
 
 /* Acciones de Google Calendar en Programación */
 .gcal-cabecera{justify-content:flex-start}

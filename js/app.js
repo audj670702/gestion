@@ -1,4 +1,4 @@
-// SCaD Gestión · App · v0.15.28
+// SCaD Gestión · App · v0.15.29
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
 // v0.7.10: el responsable agrega requerimientos extraordinarios (categoría 2 o 3) y los edita; la categoría 1 y los validados no se editan.
@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
 
-export const VERSION = "GESTION_APP v0.15.28";
+export const VERSION = "GESTION_APP v0.15.29";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -88,7 +88,7 @@ const isoDia = v => { if (!v) return ""; const d = new Date(v); if (isNaN(d)) re
 const pesos = v => (v === null || v === undefined) ? "—" : "$" + Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const tamano = b => b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
 
-const S = { indMin: false, segQ: "", segBandera: "", segCols: ["bandera", "fecha", "autor", "ref", "instancias", "nota"], ctx: null, modo: null, proyectos: [], estatus: "TODOS", resumen: "proyectos", q: "", tipo: "", det: null, tab: "checklist", filtroReq: "TODOS", reqQ: "", reqF: { estado: "", inst: "", cat: "", venc: "", bandera: "" }, reqCols: ["folio", "bandera", "etiqueta", "instancia", "categoria", "compromiso", "estado", "semaforo"], reqSel: null };
+const S = { indMin: false, segQ: "", segBandera: "", segCols: ["bandera", "fecha", "autor", "ref", "instancias", "estado", "nota"], ctx: null, modo: null, proyectos: [], estatus: "TODOS", resumen: "proyectos", q: "", tipo: "", det: null, tab: "checklist", filtroReq: "TODOS", reqQ: "", reqF: { estado: "", inst: "", cat: "", venc: "", bandera: "" }, reqCols: ["folio", "bandera", "etiqueta", "instancia", "categoria", "compromiso", "estado", "semaforo"], reqSel: null };
 
 const ins = id => (S.ctx?.instancias || []).find(i => i.id === id) || null;
 const insEtq = id => { const i = ins(id); return i ? (i.siglas || i.nombre) : ""; };
@@ -1388,9 +1388,10 @@ function selectorInstanciasSeg(id) {
   const opciones = instanciasActivas();
   if (!opciones.length) return "";
   const directa = id === "rqInstancias";
-  const buscar = `<label class="f">${directa ? "Instancias" : "Buscar instancia"}<input type="search" data-seg-inst-buscar placeholder="Buscar por nombre o siglas…" autocomplete="off"${directa ? ` aria-expanded="false" aria-controls="${id}Opciones"` : ""}></label>`;
+  const buscar = `<label class="f">${directa ? "Instancias" : ""}<input type="search" data-seg-inst-buscar aria-label="Filtrar instancias" placeholder="Filtrar…" autocomplete="off"${directa ? ` aria-expanded="false" aria-controls="${id}Opciones"` : ""}></label>`;
   return `<div class="seg-instancias" id="${id}"${directa ? " data-seg-inst-directo" : ""}>
-    ${directa ? buscar : '<details><summary>Instancias <span class="muted">Seleccionar</span></summary>'}
+    ${directa ? buscar : '<details><summary>Instancias</summary>'}
+    <ul class="seg-instancias-vinculadas" data-seg-inst-vinculadas aria-label="Instancias vinculadas" hidden></ul>
     <div class="seg-instancias-opciones" id="${id}Opciones"${directa ? " hidden" : ""}>
       ${directa ? "" : buscar}
       <div class="seg-instancias-lista">${opciones.map(i => `<label class="check" data-seg-inst-opcion>
@@ -1399,7 +1400,6 @@ function selectorInstanciasSeg(id) {
       <p class="muted sm" data-seg-inst-vacio hidden>Sin coincidencias.</p>
     </div>
     ${directa ? "" : "</details>"}
-    <ul class="seg-instancias-vinculadas" data-seg-inst-vinculadas aria-label="Instancias vinculadas" hidden></ul>
   </div>`;
 }
 
@@ -1483,6 +1483,8 @@ const SEG_COLS = [
   { id: "actividad", t: "Actividad", v: s => s.actividadEtiqueta || "" },
   { id: "instancias", t: "Instancias", v: instanciasSeg },
   { id: "visible", t: "Visible para instancia", v: s => s.visibleCliente ? "Sí" : "No" },
+  { id: "estado", t: "Estatus", v: s => s.tipo === "ACTIVIDAD_CUMPLIDA" ? "Cumplido"
+    : s.requiereCumplimiento === true ? (s.fechaCumplimiento ? "Cumplido" : "Pendiente") : "—" },
   { id: "nota", t: "Anotación", v: s => s.nota || "" }
 ];
 function datosTablaSeg(registros) {
@@ -2041,16 +2043,58 @@ function pintarReporteSeguimientos() {
   pintar();
 }
 
+function selectorCategoriaSeg() {
+  const opciones = [{ id: "", etiqueta: "Proyecto en general" }, ...S.det.checklist];
+  return `<details class="seg-categoria">
+    <summary>Categoría <span data-seg-cat-valor>Proyecto en general</span></summary>
+    <div class="seg-instancias-opciones">
+      <label class="f"><input type="search" data-seg-cat-buscar aria-label="Filtrar categorías" placeholder="Filtrar…" autocomplete="off"></label>
+      <div class="seg-instancias-lista">${opciones.map(x => `<button type="button" data-seg-cat-opcion="${esc(x.id)}" aria-pressed="${!x.id}">${esc(x.etiqueta)}</button>`).join("")}</div>
+      <p class="muted sm" data-seg-cat-vacio hidden>Sin coincidencias.</p>
+    </div>
+    <input type="hidden" id="segReq">
+  </details>`;
+}
+
+document.addEventListener("input", e => {
+  if (!e.target.matches("[data-seg-cat-buscar]")) return;
+  const selector = e.target.closest(".seg-categoria");
+  const q = norm(e.target.value).trim();
+  const opciones = [...selector.querySelectorAll("[data-seg-cat-opcion]")];
+  opciones.forEach(opcion => { opcion.hidden = !norm(opcion.textContent).includes(q); });
+  selector.querySelector("[data-seg-cat-vacio]").hidden = opciones.some(opcion => !opcion.hidden);
+});
+
+document.addEventListener("click", e => {
+  const opcion = e.target.closest("[data-seg-cat-opcion]");
+  if (!opcion) return;
+  const selector = opcion.closest(".seg-categoria");
+  selector.querySelectorAll("[data-seg-cat-opcion]").forEach(boton => {
+    boton.setAttribute("aria-pressed", String(boton === opcion));
+  });
+  const campo = selector.querySelector("#segReq");
+  campo.value = opcion.dataset.segCatOpcion;
+  campo.dispatchEvent(new Event("change", { bubbles: true }));
+  selector.querySelector("[data-seg-cat-valor]").textContent = opcion.textContent;
+  const filtro = selector.querySelector("[data-seg-cat-buscar]");
+  filtro.value = "";
+  filtro.dispatchEvent(new Event("input", { bubbles: true }));
+  selector.open = false;
+  selector.querySelector("summary").focus();
+});
+
 function vistaSeguimiento() {
   const p = S.det.proyecto;
   const abierto = puedeAnotar();
   return `${abierto ? `<div class="card compose">
       <label class="f">Nuevo seguimiento<textarea id="segNota" rows="3" maxlength="2000" placeholder="Escribe una anotación del proyecto: gestiones, acuerdos, llamadas…"></textarea></label>
+      <div class="seg-selectores">
+        ${selectorCategoriaSeg()}
+        ${selectorInstanciasSeg("segInstancias")}
+      </div>
       <div class="row wrap">
-        <select id="segReq"><option value="">Proyecto en general</option>${S.det.checklist.map(x => `<option value="${esc(x.id)}">${esc(x.etiqueta)}</option>`).join("")}</select>
         ${actsDe(p.id).length ? `<select id="segAct"><option value="">Sin relacionar con actividad</option>${actsDe(p.id).map(a => `<option value="${esc(idDe(a))}" data-cumplible="${puedeCumplir(a) ? 1 : ""}">${esc(fechaCorta(a))} · ${esc(titulo(a))}${cumplida(a) ? " (cumplida)" : ""}</option>`).join("")}</select>` : ""}
       </div>
-    ${selectorInstanciasSeg("segInstancias")}
       <div class="row wrap">
         <label class="check" id="segCumpleBox" hidden><input type="checkbox" id="segCumple"> Da por cumplida y cierra la actividad (sin modificaciones posteriores)</label>
         <label class="check"><input type="checkbox" id="segVis"> <span id="segVisTxt">${esc(etiquetaVisible(""))}</span></label>

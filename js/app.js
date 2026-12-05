@@ -1,4 +1,4 @@
-// SCaD Gestión · App · v0.15.29
+// SCaD Gestión · App · v0.15.30
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
 // v0.7.10: el responsable agrega requerimientos extraordinarios (categoría 2 o 3) y los edita; la categoría 1 y los validados no se editan.
@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
 
-export const VERSION = "GESTION_APP v0.15.29";
+export const VERSION = "GESTION_APP v0.15.30";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -2043,10 +2043,85 @@ function pintarReporteSeguimientos() {
   pintar();
 }
 
+const capturasSeguimiento = new WeakMap();
+
+function guardarCapturaSeguimiento(formulario, finalizar = false) {
+  const proyectoId = S.det?.proyecto?.id;
+  const nota = formulario.querySelector("#segNota").value.trim();
+  const requerimiento = formulario.querySelector("#segReq");
+  const estado = formulario.querySelector("#segGuardado");
+  if (!proyectoId || !nota || (!requerimiento.disabled && !requerimiento.value)) {
+    estado.textContent = "Completa la anotación y el requerimiento cuando corresponda.";
+    return;
+  }
+  const actividad = formulario.querySelector("#segAct")?.selectedOptions[0];
+  const cumpleActividad = !!actividad?.dataset.cumplible && formulario.querySelector("#segCumple").checked;
+  let captura = capturasSeguimiento.get(formulario);
+  if (!captura) {
+    captura = { id: crypto.randomUUID(), cola: Promise.resolve(), ultimo: "", intento: false };
+    capturasSeguimiento.set(formulario, captura);
+  }
+  clearTimeout(captura.temporizador);
+  if (cumpleActividad && !finalizar) {
+    estado.textContent = "Confirma para cerrar la actividad.";
+    return;
+  }
+  const datos = {
+    proyectoId, nota, prqId: requerimiento.disabled ? "" : requerimiento.value,
+    actividadId: actividad?.value || "", cumpleActividad,
+    instanciasIds: leerInstanciasSeg("segInstancias"),
+    visibleCliente: formulario.querySelector("#segVis").checked,
+    requiereCumplimiento: formulario.querySelector("#segRequiere").checked,
+    seguimientoId: captura.id
+  };
+  const firma = JSON.stringify(datos);
+  const boton = formulario.querySelector('[data-act="anotarGeneral"]');
+  if (finalizar) boton.disabled = true;
+  captura.cola = captura.cola.then(async () => {
+    try {
+      if (firma !== captura.ultimo) {
+        if (cumpleActividad && captura.intento) {
+          throw new Error("Cierra la actividad desde Programación. Este seguimiento ya tiene un guardado iniciado.");
+        }
+        estado.textContent = "Guardando…";
+        captura.intento = true;
+        const respuesta = await api(cumpleActividad ? "ANOTAR" : "SEG_GUARDAR", datos);
+        if (!cumpleActividad && respuesta?.seguimientoId !== captura.id) {
+          throw new Error("El servidor no confirmó el registro.");
+        }
+        captura.ultimo = firma;
+      }
+      estado.textContent = "Guardado";
+      if (finalizar && formulario.isConnected && S.det?.proyecto?.id === proyectoId) {
+        if (cumpleActividad) await recargarActividades();
+        await trasCambio(true);
+      }
+    } catch (error) {
+      estado.textContent = error?.message || "No se pudo guardar. Vuelve a intentarlo.";
+    } finally {
+      if (finalizar) boton.disabled = false;
+    }
+  });
+}
+
+function programarGuardadoSeguimiento(control) {
+  const formulario = control.closest("#segCaptura");
+  if (!formulario) return;
+  let captura = capturasSeguimiento.get(formulario);
+  if (!captura) {
+    captura = { id: crypto.randomUUID(), cola: Promise.resolve(), ultimo: "", intento: false };
+    capturasSeguimiento.set(formulario, captura);
+  }
+  clearTimeout(captura.temporizador);
+  captura.temporizador = setTimeout(() => {
+    if (formulario.isConnected) guardarCapturaSeguimiento(formulario);
+  }, 700);
+}
+
 function vistaSeguimiento() {
   const p = S.det.proyecto;
   const abierto = puedeAnotar();
-  return `${abierto ? `<div class="card compose">
+  return `${abierto ? `<div class="card compose" id="segCaptura">
       <label class="f">Nuevo seguimiento<textarea id="segNota" rows="3" maxlength="2000" placeholder="Escribe una anotación del proyecto: gestiones, acuerdos, llamadas…"></textarea></label>
       <div class="row wrap">
         <label class="f">Categoría<select id="segCategoria">
@@ -2063,7 +2138,9 @@ function vistaSeguimiento() {
       <div class="row wrap">
         <label class="check" id="segCumpleBox" hidden><input type="checkbox" id="segCumple"> Da por cumplida y cierra la actividad (sin modificaciones posteriores)</label>
         <label class="check"><input type="checkbox" id="segVis"> <span id="segVisTxt">${esc(etiquetaVisible(""))}</span></label>
-        <button type="button" class="btn pri" data-act="anotarGeneral">Registrar seguimiento</button>
+        <label class="check"><input type="checkbox" id="segRequiere"> Requiere cumplimiento</label>
+        <span id="segGuardado" role="status" aria-live="polite"></span>
+        <button type="button" class="btn pri" data-act="anotarGeneral">Guardar y terminar</button>
       </div></div>` : ""}
     ${barraSeg()}
     <div id="segTabla">${tablaSeg()}</div>`;
@@ -2460,6 +2537,10 @@ function dlgDetalleSeg(id) {
       <dt>Bandera</dt><dd>${controlBandera(nota)}</dd>
     </dl>
     <h4>Anotación</h4><p class="seg-texto">${esc(nota.nota || "—")}</p>
+    <p>Cumplimiento: ${nota.requiereCumplimiento ? (nota.fechaCumplimiento ? "Cumplido" : "Pendiente") : "No aplica"}</p>
+    ${puedeAnotar() && nota.requiereCumplimiento && !nota.fechaCumplimiento
+      ? `<button class="btn pri" type="button" data-act="cumplirSeguimiento" data-seg-id="${esc(nota.id)}">Marcar como cumplido</button>`
+      : ""}
   </section>`, null, { textoCerrar: "Cerrar" });
 }
 
@@ -2848,16 +2929,12 @@ document.addEventListener("click", e => {
   if (d.subir) { dlgSubir(d.subir); return; }
   if (d.ver) { consultarArchivo(d.ver, "visualizar"); return; }
   if (d.descargar) { consultarArchivo(d.descargar, "descargar"); return; }
-  if (d.act === "anotarGeneral") {
-    const vinculado = $("#segCategoria").value === "requerimiento";
-    const requerimiento = $("#segReq");
-    if (vinculado && !requerimiento.reportValidity()) return;
-    const actividad = $("#segAct")?.selectedOptions[0];
-    const actividadId = actividad?.value || "";
-    const cumpleActividad = !!actividad?.dataset.cumplible && $("#segCumple").checked;
+  if (d.act === "anotarGeneral") guardarCapturaSeguimiento(t.closest("#segCaptura"), true);
+  if (d.act === "cumplirSeguimiento") {
     t.disabled = true;
-    tarea(() => api("ANOTAR", { proyectoId: S.det.proyecto.id, prqId: vinculado ? requerimiento.value : "", nota: $("#segNota").value, instanciasIds: leerInstanciasSeg("segInstancias"), visibleCliente: $("#segVis").checked, actividadId, cumpleActividad }))
-      .then(async r => { if (r && cumpleActividad) await recargarActividades(); return trasCambio(r); })
+    const proyectoId = S.det.proyecto.id;
+    tarea(() => api("SEG_CUMPLIR", { proyectoId, seguimientoId: d.segId }))
+      .then(r => { if (S.det?.proyecto?.id === proyectoId) return trasCambio(r); })
       .finally(() => { t.disabled = false; });
   }
 });
@@ -2926,6 +3003,7 @@ document.addEventListener("change", e => {
   }
   if (e.target.id === "segReq") $("#segVisTxt").textContent = etiquetaVisible(e.target.value);
   if (e.target.id === "segAct") $("#segCumpleBox").hidden = !e.target.selectedOptions[0]?.dataset.cumplible;
+  if (control.matches("#segCaptura select, #segCaptura input:checked, #segCaptura input[type=checkbox]")) programarGuardadoSeguimiento(control);
   if (e.target.id === "aTodo") { $("#aHoraIni").disabled = $("#aHoraFin").disabled = e.target.checked; }
   if (e.target.id === "fEstatus") { S.estatus = e.target.value; pintarTarjetas(); }
   if (e.target.id === "fTipo") { S.tipo = e.target.value; pintarTarjetas(); }
@@ -2933,6 +3011,7 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("input", e => {
   if (e.target.id === "reqQ") { S.reqQ = e.target.value; pintarReqTabla(); }
+  if (e.target.id === "segNota") programarGuardadoSeguimiento(e.target);
   if (e.target.id === "segQ") { S.segQ = e.target.value; const x = document.querySelector("[data-segx]"); if (x) x.hidden = !S.segQ; pintarSegTabla(); }
   if (e.target.id === "fBuscar") { S.q = e.target.value; $("[data-pro-limpiar]").hidden = !S.q; pintarTarjetas(); }
 });

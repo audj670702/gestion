@@ -1,4 +1,4 @@
-// SCaD Gestión · App · v0.15.30
+// SCaD Gestión · App · v0.15.31
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
 // v0.7.10: el responsable agrega requerimientos extraordinarios (categoría 2 o 3) y los edita; la categoría 1 y los validados no se editan.
@@ -57,9 +57,9 @@ import { generarReporteProyectos, generarExcelTabla } from "./reporteProyectos.j
 import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitidos, prepararReporteHitos, generarReporteHitos, ConsultaHitosCancelada } from "./reporteHitos.js?v=0.15.16";
 
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
-  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
+  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.31";
 
-export const VERSION = "GESTION_APP v0.15.30";
+export const VERSION = "GESTION_APP v0.15.31";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -1602,7 +1602,9 @@ function filasReporteSeguimientos(detalle, resumen) {
       responsableId: responsableReporteId(p),
       responsable: responsableNombre || "Sin asignar",
       autor: autorSeg(s),
-      referencia: [s.referenciaEtiqueta, s.actividadEtiqueta].filter(Boolean).join(" · ") || "Proyecto en general",
+      categoria: s.referenciaId || s.referenciaEtiqueta ? "Vinculado a un requerimiento" : "Anotación del proyecto",
+      referencia: [s.referenciaEtiqueta, s.actividadEtiqueta].filter(Boolean).join(" · "),
+      cumplimiento: s.requiereCumplimiento === true ? (s.fechaCumplimiento ? "Cumplido" : "Pendiente") : "No aplica",
       nota: s.nota || ""
     };
   });

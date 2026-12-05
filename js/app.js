@@ -1,4 +1,4 @@
-// SCaD Gestión · App · v0.15.32
+// SCaD Gestión · App · v0.15.33
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
 // v0.7.10: el responsable agrega requerimientos extraordinarios (categoría 2 o 3) y los edita; la categoría 1 y los validados no se editan.
@@ -43,7 +43,7 @@ import { documentoLegal } from "./legal.js";
 import {
   abrirProgramacion, repintarProgramacion, setContexto, actividades, buscarActividad, idDe, listaHtml, deHoy,
   inicio, fin, hora, titulo, tipoDe, lugar, detalle, todoDia, origenDe, cumplida, programada, sinCumplir, colorDe
-} from "./programacion.js?v=0.15.26";
+} from "./programacion.js?v=0.15.33";
 
 import { alcanceFormulario, leerAlcance, alcanceTexto } from "./programacionAlcance.js?v=0.14.0";
 
@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
 
-export const VERSION = "GESTION_APP v0.15.32";
+export const VERSION = "GESTION_APP v0.15.33";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -2382,7 +2382,7 @@ function dlgCumplir(a, minuta = a.minuta) {
 }
 
 const hhmm = d => isNaN(d) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-function dlgProgramar(a = null, proyectoId = "") {
+function dlgProgramar(a = null, proyectoId = "", fechaSeleccionada = "") {
   if (a && !puedeEditar(a)) { aviso("Sólo quien programó o el responsable puede editar esta actividad abierta.", "bad"); return; }
   const P = misProyectos();
   const tipos = tiposActividad().filter(t => t.autorizado !== false || (a && t.etiqueta === tipoDe(a)));
@@ -2407,7 +2407,7 @@ function dlgProgramar(a = null, proyectoId = "") {
         <legend>Horario</legend>
         <label class="check"><input type="checkbox" id="aTodo" ${a && todoDia(a) ? "checked" : ""}> Todo el día</label>
         <div class="grid3">
-          <label class="f">Fecha<input type="date" id="aFecha" value="${s ? isoDia(s) : ""}"></label>
+          <label class="f">Fecha<input type="date" id="aFecha" value="${esc(s ? isoDia(s) : fechaSeleccionada)}"></label>
           <label class="f">Inicio<input type="time" id="aHoraIni" value="${s && !todoDia(a) ? hhmm(s) : ""}" ${a && todoDia(a) ? "disabled" : ""}></label>
           <label class="f">Término<input type="time" id="aHoraFin" value="${e && !todoDia(a) ? hhmm(e) : ""}" ${a && todoDia(a) ? "disabled" : ""}></label>
         </div>
@@ -2840,6 +2840,7 @@ document.addEventListener("click", e => {
   if (d.bien === "panel") { abrirPanel(); return; }
   if (d.bien) { location.hash = d.bien; return; }
   if (d.actividad) { e.preventDefault(); dlgActividad(d.actividad, d.actividadInicio || d.prgFecha); return; }
+  if (d.programarFecha) { dlgProgramar(null, "", d.programarFecha); return; }
   if ("programar" in d) { cerrarDialogo(); dlgProgramar(null, d.programar || S.det?.proyecto?.id || ""); return; }
   if (d.actAccion) { accionActividad(d.actAccion, d.actId, d.actInicio); return; }
   if (d.foto) { const i = $("#pFoto"); if (d.foto === "camara") i.setAttribute("capture", "user"); else i.removeAttribute("capture"); i.click(); return; }

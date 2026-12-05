@@ -215,6 +215,13 @@ dialog::backdrop{background:rgba(21,37,61,.45)}
 .prg-sem,.prg-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .prg-sem span{text-align:center;font-size:10px;font-weight:800;color:var(--muted);letter-spacing:.06em;padding:4px 0}
 .prg-dia{min-height:86px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:4px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.prg-dia:has(.prg-dia-programar){position:relative}
+.prg-dia-programar{display:flex;align-items:center;justify-content:space-between;border:0;background:transparent;padding:1px 3px;cursor:pointer;text-align:left}
+.prg-dia-programar span{color:var(--blue)}
+.prg-dia-programar::after{content:"";position:absolute;inset:0;border-radius:inherit;cursor:pointer}
+.prg-dia-programar:focus-visible::after{outline:2px solid var(--blue);outline-offset:1px}
+.prg-dia:has(.prg-dia-programar:hover){background:#f5f9ff}
+.prg-dia:has(.prg-dia-programar) .prg-ev{position:relative;z-index:1}
 .prg-dia.vacio{background:none;border-color:transparent}
 .prg-dia.hoy{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
 .prg-num{font-size:12px;font-weight:700;color:var(--muted)}

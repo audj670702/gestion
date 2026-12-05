@@ -127,8 +127,12 @@ function pintarCalendario() {
   const celdas = Array.from({ length: desfase }, () => `<div class="prg-dia vacio"></div>`);
   const hoy = diaClave(new Date());
   for (let d = 1; d <= dias; d++) {
-    const k = diaClave(new Date(y, m, d)), items = por.get(k) || [];
-    celdas.push(`<div class="prg-dia ${k === hoy ? "hoy" : ""} ${destino && k === diaClave(new Date(destino)) ? "proxima" : ""}"><span class="prg-num">${d}</span>${items.map(a =>
+    const fecha = new Date(y, m, d), k = diaClave(fecha), items = por.get(k) || [];
+    const etiqueta = `Programar el ${fecha.toLocaleDateString("es-MX", { dateStyle: "full" })}`;
+    const numero = opciones.puedeProgramar
+      ? `<button type="button" class="prg-num prg-dia-programar" data-programar-fecha="${k}" aria-label="${esc(etiqueta)}" title="${esc(etiqueta)}">${d}<span aria-hidden="true">+</span></button>`
+      : `<span class="prg-num">${d}</span>`;
+    celdas.push(`<div class="prg-dia ${k === hoy ? "hoy" : ""} ${destino && k === diaClave(new Date(destino)) ? "proxima" : ""}">${numero}${items.map(a =>
       `<button type="button" class="prg-ev ${clases(a)}" style="--c:${colorDe(a)}" data-actividad="${esc(idDe(a))}" data-prg-fecha="${esc(inicio(a).toISOString())}"><small>${esc(hora(a))}</small><b>${marca(a)}${esc(titulo(a))}</b></button>`).join("")}</div>`);
   }
   return `    <div class="prg-sem"><span>LUN</span><span>MAR</span><span>MIÉ</span><span>JUE</span><span>VIE</span><span>SÁB</span><span>DOM</span></div>

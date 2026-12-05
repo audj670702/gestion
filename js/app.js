@@ -1,4 +1,4 @@
-// SCaD Gestión · App · v0.15.29
+// SCaD Gestión · App · v0.15.31
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
 // v0.7.10: el responsable agrega requerimientos extraordinarios (categoría 2 o 3) y los edita; la categoría 1 y los validados no se editan.
@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
 
-export const VERSION = "GESTION_APP v0.15.29";
+export const VERSION = "GESTION_APP v0.15.31";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -860,9 +860,11 @@ function pintarProyecto() {
       </div>
     </section>
     ${vistaHitos()}
-    <nav class="tabs">${tabs.map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</nav>
+    <nav class="tabs pry-tabs" aria-label="Secciones del proyecto">${tabs.map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" aria-pressed="${S.tab === k}" data-tab="${k}">${t}</button>`).join("")}</nav>
     <section id="tabBody">${{ checklist: vistaChecklist, seguimiento: vistaSeguimiento, agenda: vistaAgenda, ficha: vistaFicha }[S.tab]()}</section>`;
   actualizarCasillaCabecera($("#tabBody"));
+  const tarjeta = $("#segNuevo");
+  if (tarjeta) vigilarGuardado(tarjeta, $("#segGuardar"), () => $("#segNota").value.trim());
 }
 
 // ── Curva de avance del expediente ───────────────────────────
@@ -1496,12 +1498,15 @@ function segFiltrados(lista) {
   return lista.filter(s => (!S.segBandera || banderaSeg(s) === S.segBandera)
     && (!q || norm([...SEG_COLS.map(c => c.v(s)), ...idsInstanciasSeg(s).map(id => ins(id)?.nombre)].join(" ")).includes(q)));
 }
+const puedeCambiarBandera = registro => registro.puedeActualizar ??
+  (S.modo !== "INSTANCIA" && puedeAnotar());
+
 function controlBandera(registro, { soloIcono = false } = {}) {
   const { nombre, clase } = SEG_BANDERAS[banderaSeg(registro)];
   const icono = `<span class="seg-flag-icon" aria-hidden="true">${iconoBandera}</span>`;
   const contenido = soloIcono ? icono : `${icono}<span>${nombre}</span>`;
   const titulo = soloIcono ? ` title="${nombre}"` : "";
-  return (S.det.puedeMarcarBanderas ?? puedeAnotar())
+  return puedeCambiarBandera(registro)
     ? `<button type="button" class="seg-flag ${clase}" data-segrel="${esc(registro.id)}"${titulo}
         aria-haspopup="dialog" aria-label="Cambiar bandera: ${nombre}">${contenido}</button>`
     : `<span class="seg-flag ${clase}"${soloIcono ? ` role="img" aria-label="${nombre}"${titulo}` : ""}>${contenido}</span>`;
@@ -2086,8 +2091,13 @@ document.addEventListener("click", e => {
 function vistaSeguimiento() {
   const p = S.det.proyecto;
   const abierto = puedeAnotar();
-  return `${abierto ? `<div class="card compose">
-      <label class="f">Nuevo seguimiento<textarea id="segNota" rows="3" maxlength="2000" placeholder="Escribe una anotación del proyecto: gestiones, acuerdos, llamadas…"></textarea></label>
+  return `${abierto ? `<div class="card compose" id="segNuevo">
+      <div class="seg-nuevo-cabecera">
+        <button type="button" class="seg-plegar" data-act="plegarSeguimiento" aria-expanded="true" aria-controls="segCampos">Nuevo seguimiento</button>
+        <button type="button" id="segGuardar" class="btn act-icon save-icon" data-act="anotarGeneral" title="Guardar seguimiento" aria-label="Guardar seguimiento" disabled>${iconoGuardar}</button>
+      </div>
+      <div id="segCampos">
+      <label class="f"><textarea id="segNota" aria-label="Anotación" rows="3" maxlength="2000" placeholder="Escribe una anotación del proyecto: gestiones, acuerdos, llamadas…"></textarea></label>
       <div class="seg-selectores">
         ${selectorCategoriaSeg()}
         ${selectorInstanciasSeg("segInstancias")}
@@ -2097,9 +2107,8 @@ function vistaSeguimiento() {
       </div>
       <div class="row wrap">
         <label class="check" id="segCumpleBox" hidden><input type="checkbox" id="segCumple"> Da por cumplida y cierra la actividad (sin modificaciones posteriores)</label>
-        <label class="check"><input type="checkbox" id="segVis"> <span id="segVisTxt">${esc(etiquetaVisible(""))}</span></label>
-        <button type="button" class="btn pri" data-act="anotarGeneral">Registrar seguimiento</button>
-      </div></div>` : ""}
+        ${S.det.seguimientoPorInstancias ? "" : `<label class="check"><input type="checkbox" id="segVis"> <span id="segVisTxt">${esc(etiquetaVisible(""))}</span></label>`}
+      </div></div></div>` : ""}
     ${barraSeg()}
     <div id="segTabla">${tablaSeg()}</div>`;
 }
@@ -2500,10 +2509,10 @@ function dlgDetalleSeg(id) {
 
 function dlgBandera(boton) {
   const detalle = S.det;
-  if (!detalle || !(detalle.puedeMarcarBanderas ?? puedeAnotar())) return;
+  if (!detalle) return;
   const id = boton.dataset.segrel;
   const registro = detalle.seguimiento.find(s => s.id === id);
-  if (!registro) return;
+  if (!registro || !puedeCambiarBandera(registro)) return;
   const actual = banderaSeg(registro);
   const admiteAtencion = Object.hasOwn(SEG_BANDERAS, registro.bandera);
   const opciones = Object.entries(SEG_BANDERAS).map(([clave, { nombre, clase }]) => `
@@ -2883,10 +2892,30 @@ document.addEventListener("click", e => {
   if (d.subir) { dlgSubir(d.subir); return; }
   if (d.ver) { consultarArchivo(d.ver, "visualizar"); return; }
   if (d.descargar) { consultarArchivo(d.descargar, "descargar"); return; }
+  if (d.act === "plegarSeguimiento") {
+    const campos = $("#segCampos");
+    campos.hidden = !campos.hidden;
+    $("#segNuevo .seg-plegar").setAttribute("aria-expanded", String(!campos.hidden));
+    return;
+  }
   if (d.act === "anotarGeneral") {
-    const actividadId = $("#segAct")?.value || "", cumpleActividad = !!actividadId && $("#segCumple").checked;
-    tarea(() => api("ANOTAR", { proyectoId: S.det.proyecto.id, prqId: $("#segReq").value, nota: $("#segNota").value, instanciasIds: leerInstanciasSeg("segInstancias"), visibleCliente: $("#segVis").checked, actividadId, cumpleActividad }))
-      .then(async r => { if (r && cumpleActividad) await recargarActividades(); return trasCambio(r); });
+    const guardar = $("#segGuardar");
+    const nota = $("#segNota").value.trim();
+    if (guardar.disabled || !nota) return;
+    const actividadId = $("#segAct")?.value || "";
+    const cumpleActividad = !!$("#segAct")?.selectedOptions[0]?.dataset.cumplible && $("#segCumple").checked;
+    const datos = { proyectoId: S.det.proyecto.id, prqId: $("#segReq").value, nota,
+      instanciasIds: leerInstanciasSeg("segInstancias"), actividadId, cumpleActividad,
+      ...(S.det.seguimientoPorInstancias ? { alcancePorInstancias: true } : { visibleCliente: $("#segVis").checked }) };
+    guardar.dataset.guardando = "true";
+    guardar.disabled = true;
+    tarea(() => api("ANOTAR", datos))
+      .then(async r => { if (r && cumpleActividad) await recargarActividades(); return trasCambio(r); })
+      .finally(() => {
+        if (!guardar.isConnected) return;
+        delete guardar.dataset.guardando;
+        $("#segNota").dispatchEvent(new Event("input", { bubbles: true }));
+      });
   }
 });
 document.addEventListener("change", e => {
@@ -2944,7 +2973,7 @@ document.addEventListener("change", e => {
     pintarReqTabla(); return;
   }
   if (e.target.id === "dNom") $("#dMedioBox").hidden = !e.target.checked;
-  if (e.target.id === "segReq") $("#segVisTxt").textContent = etiquetaVisible(e.target.value);
+  if (e.target.id === "segReq" && $("#segVisTxt")) $("#segVisTxt").textContent = etiquetaVisible(e.target.value);
   if (e.target.id === "segAct") $("#segCumpleBox").hidden = !e.target.selectedOptions[0]?.dataset.cumplible;
   if (e.target.id === "aTodo") { $("#aHoraIni").disabled = $("#aHoraFin").disabled = e.target.checked; }
   if (e.target.id === "fEstatus") { S.estatus = e.target.value; pintarTarjetas(); }

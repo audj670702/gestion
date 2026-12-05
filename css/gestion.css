@@ -123,6 +123,15 @@ button.card:hover{border-color:var(--blue)}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:12px 0}
 .tabs button{border:0;background:none;padding:10px 12px;font:600 14px inherit;font-family:inherit;color:var(--muted);border-bottom:2px solid transparent;cursor:pointer}
 .tabs button.on{color:var(--blue);border-bottom-color:var(--blue)}
+.pry-tabs{background:linear-gradient(90deg,var(--cyan),var(--blue));border:0;border-radius:10px;padding:4px;overflow-x:auto}
+.pry-tabs button{color:white;border:0;border-radius:7px;white-space:nowrap}
+.pry-tabs button.on{background:white;color:var(--blue)}
+.seg-nuevo-cabecera{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.seg-plegar{display:flex;align-items:center;gap:8px;background:none;border:0;padding:6px 0;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.seg-plegar::before{content:"";border:solid currentColor;border-width:0 2px 2px 0;padding:3px;transform:rotate(-45deg)}
+.seg-plegar[aria-expanded=true]::before{transform:rotate(45deg)}
+#segCampos:not([hidden]){margin-top:6px}
+
 .progress{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .progress .bar{margin:8px 0 0}
 .note-box{background:#eef5fd;border:1px solid #cfe2f8;color:#1b4f86;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}

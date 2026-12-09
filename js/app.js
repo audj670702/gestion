@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.34";
 
-export const VERSION = "GESTION_APP v0.15.34";
+export const VERSION = "GESTION_APP v0.15.35";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -845,8 +845,8 @@ async function abrirProyecto(id, { silencioso = false } = {}) {
 
 // Sólo en la vista Operación se trabaja el checklist; Dirección e Instancia son de consulta.
 const editable = () => S.modo === "OPERACION";
-// Registrar seguimiento: el responsable (Operación) y el ADM, con el permiso habitual.
-const puedeAnotar = () => (S.modo === "OPERACION" || esAdm());
+// El backend autoriza el registro en el proyecto visible.
+const puedeAnotar = () => S.det?.puedeRegistrarSeguimiento === true;
 
 function pintarProyecto() {
   const p = S.det.proyecto;
@@ -1269,7 +1269,7 @@ function dlgDetalleReq(id) {
 async function anotarReq(id) {
   const nota = ($("#rqNota")?.value || "").trim();
   if (!nota) { aviso("Escribe la anotación.", "bad"); return; }
-  const r = await tarea(() => api("ANOTAR", { proyectoId: S.det.proyecto.id, prqId: id, nota, instanciasIds: leerInstanciasSeg("rqInstancias"), visibleCliente: $("#rqVis")?.checked === true }));
+  const r = await tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: id, nota, instanciasIds: leerInstanciasSeg("rqInstancias"), visibleCliente: $("#rqVis")?.checked === true }));
   if (!r) return;
   aviso(r.mensaje || "Anotación registrada.");
   await abrirProyecto(S.det.proyecto.id, { silencioso: true });
@@ -1499,8 +1499,7 @@ function segFiltrados(lista) {
   return lista.filter(s => (!S.segBandera || banderaSeg(s) === S.segBandera)
     && (!q || norm([...SEG_COLS.map(c => c.v(s)), ...idsInstanciasSeg(s).map(id => ins(id)?.nombre)].join(" ")).includes(q)));
 }
-const puedeCambiarBandera = registro => registro.puedeActualizar ??
-  (S.modo !== "INSTANCIA" && puedeAnotar());
+const puedeCambiarBandera = registro => registro.puedeActualizar === true;
 
 function controlBandera(registro, { soloIcono = false } = {}) {
   const { nombre, clase } = SEG_BANDERAS[banderaSeg(registro)];
@@ -2119,7 +2118,7 @@ function vistaSeguimiento() {
         ${selectorInstanciasSeg("segInstancias")}
       </div>
       <div class="row wrap">
-        ${actsDe(p.id).length ? `<select id="segAct"><option value="">Sin relacionar con actividad</option>${actsDe(p.id).map(a => `<option value="${esc(idDe(a))}" data-cumplible="${puedeCumplir(a) ? 1 : ""}">${esc(fechaCorta(a))} · ${esc(titulo(a))}${cumplida(a) ? " (cumplida)" : ""}</option>`).join("")}</select>` : ""}
+        ${actsDe(p.id).length ? `<select id="segAct"><option value="">Sin relacionar con actividad</option>${actsDe(p.id).map(a => `<option value="${esc(idDe(a))}" data-cumplible="${rolApp() !== "CLIENTE" && puedeCumplir(a) ? 1 : ""}">${esc(fechaCorta(a))} · ${esc(titulo(a))}${cumplida(a) ? " (cumplida)" : ""}</option>`).join("")}</select>` : ""}
       </div>
       <div class="row wrap">
         <label class="check" id="segCumpleBox" hidden><input type="checkbox" id="segCumple"> Da por cumplida y cierra la actividad (sin modificaciones posteriores)</label>
@@ -2232,8 +2231,7 @@ const esEncargadoActividad = a => {
 const puedeEditar = a => !cumplida(a) && esEncargadoActividad(a) && flag(a, "puedeEditar");
 const puedeEliminar = a => !cumplida(a) && flag(a, "puedeEliminar");
 const puedeCumplir = a => programada(a) && flag(a, "puedeCumplir");
-const puedeAnotarActividad = a => Boolean(a?.id && a.proyectoId) && puedeAnotar()
-  && (esAdm() || misProyectos().some(p => p.id === a.proyectoId));
+const puedeAnotarActividad = a => Boolean(a?.id && a.proyectoId) && (esAdm() || (["OPERACION", "CLIENTE"].includes(rolApp()) && misProyectos().some(p => p.id === a.proyectoId)));
 const puedePromover = a => !cumplida(a) && esAdm() && origenDe(a) === "USUARIO" && flag(a, "puedePromover");
 const actsDe = pid => actividades(S.ctx).filter(a => (a.proyectosIds || [a.proyectoId]).includes(pid)).sort((x, y) => inicio(x) - inicio(y));
 const pendientesAgenda = pid => actsDe(pid).filter(sinCumplir).length;
@@ -2368,7 +2366,7 @@ function dlgAnotarActividad(a) {
     const visibleCliente = $("#actSegVis").checked;
     boton.disabled = true;
     try {
-      const resultado = await tarea(() => api("ANOTAR", { proyectoId: a.proyectoId, actividadId: a.id, nota, instanciasIds: leerInstanciasSeg("actSegInstancias"), visibleCliente }));
+      const resultado = await tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: a.proyectoId, actividadId: a.id, nota, instanciasIds: leerInstanciasSeg("actSegInstancias"), visibleCliente }));
       if (!resultado || !boton.isConnected) return;
       cerrarDialogo();
       if (S.det?.proyecto.id === a.proyectoId) await abrirProyecto(a.proyectoId, { silencioso: true });
@@ -2675,7 +2673,7 @@ function dlgAnotar(id) {
     <label class="f">Anotación<textarea id="dNota" rows="4"></textarea></label>
     ${selectorInstanciasSeg("dInstancias")}
     <label class="check"><input type="checkbox" id="dVis"> Visible para la instancia</label>`,
-  () => tarea(() => api("ANOTAR", { proyectoId: S.det.proyecto.id, prqId: id, nota: $("#dNota").value, instanciasIds: leerInstanciasSeg("dInstancias"), visibleCliente: $("#dVis").checked })).then(trasCambio),
+  () => tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: id, nota: $("#dNota").value, instanciasIds: leerInstanciasSeg("dInstancias"), visibleCliente: $("#dVis").checked })).then(trasCambio),
   { textoBoton: "Registrar" });
 }
 
@@ -2920,8 +2918,8 @@ document.addEventListener("click", e => {
     const nota = $("#segNota").value.trim();
     if (guardar.disabled || !nota) return;
     const actividadId = $("#segAct")?.value || "";
-    const cumpleActividad = !!$("#segAct")?.selectedOptions[0]?.dataset.cumplible && $("#segCumple").checked;
-    const datos = { proyectoId: S.det.proyecto.id, prqId: $("#segReq").value, nota,
+    const cumpleActividad = rolApp() !== "CLIENTE" && !!$("#segAct")?.selectedOptions[0]?.dataset.cumplible && $("#segCumple").checked;
+    const datos = { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: $("#segReq").value, nota,
       instanciasIds: leerInstanciasSeg("segInstancias"), actividadId, cumpleActividad,
       ...(S.det.seguimientoPorInstancias ? { alcancePorInstancias: true } : { visibleCliente: $("#segVis").checked }) };
     guardar.dataset.guardando = "true";

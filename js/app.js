@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.36";
 
-export const VERSION = "GESTION_APP v0.15.36";
+export const VERSION = "GESTION_APP v0.15.37";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -1767,13 +1767,16 @@ function pintarReporteSeguimientos() {
   const columnas = COLUMNAS_SEGUIMIENTO.map(([id, t]) => ({
     id, t, orden: id === "fecha" ? r => r.instante : undefined
   }));
-  const visibles = new Set(REP_SEG?.columnas || columnas.map(c => c.id));
+  const ordenBase = columnas.map(c => c.id);
+  let ordenColumnas = [...new Set([...(REP_SEG?.ordenColumnas || ordenBase), ...ordenBase])].filter(id => ordenBase.includes(id));
+  const visibles = new Set(REP_SEG?.columnas || ordenBase);
+  let consultaPlegada = REP_SEG?.consultaPlegada ?? Boolean(REP_SEG?.aplicados);
   $("#view").innerHTML = `<section id="reporteSeguimientos">
     <header class="hero"><div class="row wrap"><h1 style="margin-right:auto">Reporte de seguimientos</h1>
       ${botonesExportar("data-seg-reporte-exportar")}</div></header>
-    <form class="reporte-seg-filtros">
-      <label class="f reporte-seg-buscar">Buscar / filtrar<span class="rt-search pro-buscar"><input type="search" name="q" placeholder="Buscar seguimientos" autocomplete="off">
-        <button type="button" class="rt-clear" data-reporte-seg-limpiar aria-label="Limpiar búsqueda" hidden>×</button></span></label>
+    <div class="reporte-seg-consulta">
+      <button type="button" class="reporte-seg-cabecera" data-seg-plegar aria-controls="segConsultaForm" aria-expanded="true"><span><strong>Consulta de registros</strong><small data-seg-alcance></small></span><span data-seg-chevron aria-hidden="true">⌃</span></button>
+    <form id="segConsultaForm" class="reporte-seg-filtros">
       ${[["proyecto", "Proyecto", "Todos", "proyectos"], ["estatus", "Estatus del proyecto", "Todos"],
         ["bandera", "Bandera", "Todas"], ["instancia", "Instancia vinculada", "Todas", "instancias"],
         ["responsable", "Responsable del proyecto", "Todos", "responsables"]].map(([id, etiqueta, opcion, plural]) =>
@@ -1796,14 +1799,21 @@ function pintarReporteSeguimientos() {
         <button type="reset" class="rt-btn">Limpiar filtros</button>
         <button type="submit" class="btn pri" data-seg-reporte-consultar>Consultar</button>
       </div>
-    </form>
-    <div class="rt-bar" data-reporte-seg-controles hidden>
+    </form></div>
+    <div class="reporte-seg-resultados" data-seg-resultados hidden>
+      <div class="row wrap reporte-seg-resultados-titulo"><strong>Resultados</strong><span class="muted xs" data-seg-total></span></div>
+    <div class="rt-bar reporte-seg-barra-resultados" data-reporte-seg-controles hidden>
+      <label class="f reporte-seg-buscar"><span class="rt-search pro-buscar"><input type="search" name="q" form="segConsultaForm" aria-label="Buscar / filtrar resultados cargados" placeholder="Buscar / filtrar resultados" autocomplete="off">
+        <button type="button" class="rt-clear" data-reporte-seg-limpiar aria-label="Limpiar búsqueda" hidden>×</button></span></label>
+      <button type="button" class="rt-btn" data-seg-refrescar title="Actualizar consulta" aria-label="Actualizar consulta">↻</button>
       ${filtroSeleccionHTML(tipo)}
       <button type="button" class="rt-btn" data-reporte-seg-columnas aria-controls="reporteSegColumnas" aria-expanded="false">Columnas</button>
     </div>
-    <div class="rcols" id="reporteSegColumnas" hidden>
-      ${columnas.map(c => `<label class="check"><input type="checkbox" value="${c.id}" ${visibles.has(c.id) ? "checked" : ""}> ${esc(c.t)}</label>`).join("")}
-    </div>
+    <div class="rcols reporte-seg-columnas" id="reporteSegColumnas" hidden>
+      <div class="row wrap"><strong>Configurar columnas</strong><button type="button" class="rt-btn" data-seg-restablecer>Restablecer</button></div>
+      <span class="muted xs">Arrastra para ordenar o utiliza las flechas.</span>
+      <div data-seg-lista-columnas></div>
+    </div></div>
     <p class="muted sm" data-seg-reporte-estado role="status"></p>
     <div class="reporte-seg-carga" data-seg-reporte-carga role="status" hidden>
       <span class="spinner" aria-hidden="true"></span>
@@ -1823,7 +1833,11 @@ function pintarReporteSeguimientos() {
   const controles = panel.querySelector("[data-reporte-seg-controles]");
   const selectorColumnas = $("#reporteSegColumnas");
   const botonColumnas = panel.querySelector("[data-reporte-seg-columnas]");
-  const limpiar = form.querySelector("[data-reporte-seg-limpiar]");
+  const limpiar = panel.querySelector("[data-reporte-seg-limpiar]");
+  const bloqueResultados = panel.querySelector("[data-seg-resultados]");
+  const plegar = panel.querySelector("[data-seg-plegar]");
+  const refrescar = panel.querySelector("[data-seg-refrescar]");
+  const listaColumnas = selectorColumnas.querySelector("[data-seg-lista-columnas]");
   const botonConsultar = panel.querySelector("[data-seg-reporte-consultar]");
   const indicador = panel.querySelector("[data-seg-reporte-carga]");
   const barraProgreso = indicador.querySelector("progress");
@@ -1854,7 +1868,7 @@ function pintarReporteSeguimientos() {
   };
   const periodoValido = f => !f.desde || !f.hasta || f.desde <= f.hasta;
   const valor = (c, r) => valorSeguimiento(r, c.id);
-  const columnasVisibles = () => columnas.filter(c => visibles.has(c.id));
+  const columnasVisibles = () => ordenColumnas.filter(id => visibles.has(id)).map(id => columnas.find(c => c.id === id));
   const soloMarcadas = () => !tabla.vista && tabla.ids.size > 0;
   const filasExportables = filas => soloMarcadas() ? filas.filter(r => tabla.ids.has(r.id)) : filas;
   const sinBusqueda = ({ q, ...resto }) => resto;
@@ -1870,6 +1884,15 @@ function pintarReporteSeguimientos() {
     limpiar.hidden = !f.q;
     botonConsultar.disabled = cargando || exportando || !periodoValido(f);
     botonConsultar.textContent = pendientes ? "Consultar" : "Actualizar";
+    const criterios = [...form.querySelectorAll("select")].filter(el => el.value).map(el => el.dataset.etiqueta + ": " + [...el.selectedOptions].map(o => o.text).join(", "));
+    if (f.desde || f.hasta) criterios.push([f.desde || "Inicio", f.hasta || "Hoy"].join(" – "));
+    panel.querySelector("[data-seg-alcance]").textContent = (criterios.length ? "Consulta filtrada · " + criterios.join(" · ") : "Consulta completa · Todos los registros autorizados") + (aplicados && pendientes ? " · Cambios sin consultar" : "");
+    form.hidden = consultaPlegada;
+    plegar.setAttribute("aria-expanded", String(!consultaPlegada));
+    panel.querySelector("[data-seg-chevron]").textContent = consultaPlegada ? "⌄" : "⌃";
+    bloqueResultados.hidden = !aplicados || pendientes || cargando;
+    refrescar.disabled = cargando || exportando || pendientes;
+    panel.querySelector("[data-seg-total]").textContent = registros.length + " registros cargados";
     const filas = filasConsulta(cols);
     for (const boton of exportar) boton.disabled = exportando || !filasExportables(filas).length;
     controles.hidden = cargando || pendientes;
@@ -1878,10 +1901,10 @@ function pintarReporteSeguimientos() {
       botonColumnas.setAttribute("aria-expanded", "false");
     }
     estado.textContent = !periodoValido(f) ? "La fecha Desde debe ser anterior o igual a Hasta."
-      : cargando ? "" : pendientes ? "Define los filtros y pulsa Consultar." : `${filas.length} seguimientos${avisoCache ? " · " + avisoCache : ""}`;
+      : cargando ? "" : pendientes ? "Define los filtros y pulsa Consultar." : `${filas.length} de ${registros.length} registros cargados${avisoCache ? " · " + avisoCache : ""}`;
     const totalPaginas = Math.ceil(filas.length / FILAS_PAGINA_SEGUIMIENTO);
     pagina = Math.max(0, Math.min(pagina, totalPaginas - 1));
-    if (vigente()) REP_SEG = { clave: contextoVista, registros, aplicados, filtros: f, pagina, columnas: [...visibles], seleccion: [...tabla.ids], vistaTabla: tabla.vista, columna: tabla.columna, sentido: tabla.sentido, aviso: avisoCache };
+    if (vigente()) REP_SEG = { clave: contextoVista, registros, aplicados, filtros: f, pagina, columnas: [...visibles], ordenColumnas: [...ordenColumnas], consultaPlegada, seleccion: [...tabla.ids], vistaTabla: tabla.vista, columna: tabla.columna, sentido: tabla.sentido, aviso: avisoCache };
     const inicio = pagina * FILAS_PAGINA_SEGUIMIENTO;
     const filasPagina = filas.slice(inicio, inicio + FILAS_PAGINA_SEGUIMIENTO);
     paginas.hidden = totalPaginas < 2;
@@ -1951,6 +1974,7 @@ function pintarReporteSeguimientos() {
       avisoCache = "";
       aplicados = f;
       registros = resultado;
+      consultaPlegada = true;
       pagina = 0;
       tabla.ids.clear();
       tabla.vista = "";
@@ -1974,6 +1998,8 @@ function pintarReporteSeguimientos() {
     cargar();
   });
   form.addEventListener("change", pintar);
+  plegar.addEventListener("click", () => { consultaPlegada = !consultaPlegada; pintar(); });
+  refrescar.addEventListener("click", cargar);
   paginas.addEventListener("click", e => {
     const boton = e.target.closest("[data-seg-paso]");
     if (!boton) return;
@@ -1991,7 +2017,65 @@ function pintarReporteSeguimientos() {
     selectorColumnas.hidden = !selectorColumnas.hidden;
     botonColumnas.setAttribute("aria-expanded", String(!selectorColumnas.hidden));
   });
+  function renderColumnas() {
+    listaColumnas.innerHTML = ordenColumnas.map((id,i) => {
+      const c = columnas.find(c => c.id === id);
+      return '<div class="reporte-seg-columna" data-seg-col-id="'+esc(id)+'"><button type="button" class="seg-col-agarre" aria-label="Arrastrar '+esc(c.t)+'" title="Arrastrar">⠿</button><label class="check"><input type="checkbox" value="'+esc(id)+'" '+(visibles.has(id)?"checked":"")+'> '+esc(c.t)+'</label><button type="button" class="rt-btn" data-seg-mover="-1" aria-label="Subir '+esc(c.t)+'" '+(i===0?"disabled":"")+'>↑</button><button type="button" class="rt-btn" data-seg-mover="1" aria-label="Bajar '+esc(c.t)+'" '+(i===ordenColumnas.length-1?"disabled":"")+'>↓</button></div>';
+    }).join("");
+  }
+  function moverColumna(id, destino) {
+    const origen = ordenColumnas.indexOf(id);
+    if (origen < 0 || destino < 0 || destino >= ordenColumnas.length || origen === destino) return;
+    ordenColumnas.splice(origen,1);
+    ordenColumnas.splice(destino,0,id);
+    renderColumnas();
+    pintar();
+  }
+  listaColumnas.addEventListener("click", e => {
+    const boton = e.target.closest("[data-seg-mover]");
+    if (!boton) return;
+    const id = boton.closest("[data-seg-col-id]").dataset.segColId;
+    moverColumna(id, ordenColumnas.indexOf(id) + Number(boton.dataset.segMover));
+  });
+  let arrastre = null;
+  listaColumnas.addEventListener("pointerdown", e => {
+    const agarre = e.target.closest(".seg-col-agarre");
+    if (!agarre || !e.isPrimary || e.button !== 0) return;
+    const fila = agarre.closest("[data-seg-col-id]");
+    arrastre = { id: fila.dataset.segColId, puntero: e.pointerId, fila, destino: fila };
+    agarre.setPointerCapture(e.pointerId);
+    fila.classList.add("seg-col-arrastrando");
+    e.preventDefault();
+  });
+  listaColumnas.addEventListener("pointermove", e => {
+    if (!arrastre || arrastre.puntero !== e.pointerId) return;
+    const destino = document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-seg-col-id]");
+    if (!destino || !listaColumnas.contains(destino)) return;
+    arrastre.destino.classList.remove("seg-col-destino");
+    arrastre.destino = destino;
+    destino.classList.add("seg-col-destino");
+  });
+  function terminarArrastre(e, aplicar) {
+    if (!arrastre || arrastre.puntero !== e.pointerId) return;
+    const { id, fila, destino } = arrastre;
+    arrastre = null;
+    fila.classList.remove("seg-col-arrastrando");
+    destino.classList.remove("seg-col-destino");
+    if (aplicar) moverColumna(id, ordenColumnas.indexOf(destino.dataset.segColId));
+  }
+  listaColumnas.addEventListener("pointerup", e => terminarArrastre(e,true));
+  listaColumnas.addEventListener("pointercancel", e => terminarArrastre(e,false));
+  listaColumnas.addEventListener("lostpointercapture", e => terminarArrastre(e,false));
+  selectorColumnas.querySelector("[data-seg-restablecer]").addEventListener("click", () => {
+    ordenColumnas = [...ordenBase];
+    visibles.clear();
+    ordenBase.forEach(id => visibles.add(id));
+    renderColumnas();
+    pintar();
+  });
+  renderColumnas();
   selectorColumnas.addEventListener("change", ({ target }) => {
+    if (target.type !== "checkbox") return;
     const id = target.value;
     if (target.checked) visibles.add(id);
     else if (visibles.size > 1) {
@@ -2000,10 +2084,14 @@ function pintarReporteSeguimientos() {
     } else target.checked = true;
     pintar();
   });
-  form.addEventListener("reset", () => queueMicrotask(() => {
-    for (const sincronizar of filtrosDesplegables.values()) sincronizar();
-    pintar();
-  }));
+  form.addEventListener("reset", () => {
+    const busqueda = form.elements.q.value;
+    queueMicrotask(() => {
+      form.elements.q.value = busqueda;
+      for (const sincronizar of filtrosDesplegables.values()) sincronizar();
+      pintar();
+    });
+  });
   for (const boton of exportar) boton.addEventListener("click", async () => {
     if (exportando || cargando || criteriosPendientes()) return;
     const f = filtros();

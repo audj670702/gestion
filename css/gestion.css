@@ -819,3 +819,22 @@ dialog.programar .dlg-x:hover{background:rgba(255,255,255,.3)}
 .menu-acts .danger .menu-icon{color:currentColor}
 .menu-acts .menu-legal{border-top:1px solid var(--line);border-radius:0;margin-top:4px;padding-top:12px}
 .menu-acts button:focus-visible,.menu-acts a:focus-visible,.menu-modo:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+
+/* GESTIÓN v0.15.37 · consulta y resultados de seguimientos */
+.reporte-seg-consulta{border:1px solid var(--line);border-radius:10px;background:#fff;margin-bottom:12px}
+.reporte-seg-cabecera{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:9px 12px;border:0;border-radius:9px;background:#edf4fb;color:var(--ink);text-align:left;cursor:pointer}
+.reporte-seg-cabecera>span:first-child{display:grid;gap:2px;min-width:0}
+.reporte-seg-cabecera strong{font-size:13px;color:var(--blue)}
+.reporte-seg-cabecera small{font-size:11px;font-weight:400;color:var(--muted);overflow-wrap:anywhere}
+.reporte-seg-consulta .reporte-seg-filtros{border:0;margin:0;background:transparent}
+.reporte-seg-resultados-titulo{justify-content:space-between;margin:8px 0;color:var(--ink);font-size:13px}
+.reporte-seg-barra-resultados{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.reporte-seg-barra-resultados .reporte-seg-buscar{flex:1 1 200px;margin:0;min-width:0}
+.reporte-seg-columnas{display:grid;max-width:440px;gap:6px;padding:9px}
+.reporte-seg-columnas>.row{justify-content:space-between}
+.reporte-seg-columna{display:flex;align-items:center;gap:6px;padding:3px 5px;border:1px solid var(--line);border-radius:6px;background:#fff;margin:3px 0}
+.reporte-seg-columna .check{flex:1;font-size:12px;min-width:0;margin:0}
+.seg-col-agarre{border:0;background:transparent;color:var(--muted);font-size:20px;line-height:1;padding:5px;cursor:grab;touch-action:none;user-select:none}
+.seg-col-arrastrando{opacity:.55}
+.seg-col-destino{outline:2px solid var(--blue);outline-offset:-2px}
+.reporte-seg-columna .rt-btn{padding:3px 8px;min-height:26px}

@@ -60,7 +60,7 @@ export function fechaSeguimiento(valor) {
 const normalizarBusqueda = texto => String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export function filtrarSeguimientos(filas, f) {
-  const q = normalizarBusqueda(f.q).trim();
+  const terminos = normalizarBusqueda(f.q).trim().split(/\s+/).filter(Boolean);
   const proyectos = new Set(f.proyectos || (f.proyecto ? [f.proyecto] : []));
   const instancias = new Set(f.instancias || (f.instancia ? [f.instancia] : []));
   const responsables = new Set(f.responsables || (f.responsable ? [f.responsable] : []));
@@ -69,7 +69,10 @@ export function filtrarSeguimientos(filas, f) {
     && (!f.bandera || f.bandera === r.banderaId)
     && (!instancias.size || r.instancias.some(i => instancias.has(String(i.id))))
     && (!responsables.size || responsables.has(String(r.responsableId)))
-    && (!q || normalizarBusqueda(COLUMNAS_SEGUIMIENTO.map(([campo]) => valorSeguimiento(r, campo)).join(' ')).includes(q))
+    && (!terminos.length || (() => {
+      const texto = normalizarBusqueda([...COLUMNAS_SEGUIMIENTO.map(([campo]) => valorSeguimiento(r, campo)), r.dia].join(' '));
+      return terminos.every(termino => texto.includes(termino));
+    })())
     && (!(f.desde || f.hasta) || (r.dia && (!f.desde || r.dia >= f.desde) && (!f.hasta || r.dia <= f.hasta))));
 }
 

@@ -57,9 +57,9 @@ import { generarReporteProyectos, generarExcelTabla } from "./reporteProyectos.j
 import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitidos, prepararReporteHitos, generarReporteHitos, ConsultaHitosCancelada } from "./reporteHitos.js?v=0.15.16";
 
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
-  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.24";
+  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.34";
 
-export const VERSION = "GESTION_APP v0.15.33";
+export const VERSION = "GESTION_APP v0.15.34";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -400,6 +400,7 @@ async function cargarLista() {
   if (clave !== claveReporteHitos()) return;
   S.proyectos = r ? (r.proyectos || []) : [];
   reiniciarReporteHitos();
+  REP_SEG = null;
 }
 
 function ruta() {
@@ -1728,6 +1729,8 @@ const responsableReporteId = p => p.responsableId || p.responsable?.id || respon
 const UMBRAL_EXPEDIENTES_SEGUIMIENTO = 10;
 const FILAS_PAGINA_SEGUIMIENTO = 50;
 
+// Consulta en memoria, aislada por sesión, organización y modo de vista.
+let REP_SEG = null;
 function pintarReporteSeguimientos() {
   const tipo = "reporteSeg";
   const tabla = TABLAS[tipo] = { ids: new Set(), vista: "", columna: "", sentido: 1 };
@@ -1820,7 +1823,9 @@ function pintarReporteSeguimientos() {
       ...opciones
     });
   };
-  let registros = [], aplicados = null, cargando = false, exportando = false, pagina = 0;
+  if (REP_SEG?.clave !== contextoVista) REP_SEG = null;
+  let registros = REP_SEG?.registros || [], aplicados = REP_SEG?.aplicados || null, cargando = false, exportando = false, pagina = REP_SEG?.pagina || 0;
+  const restaurar = REP_SEG?.filtros || aplicados;
 
   const filtrosDesplegables = new Map([...form.querySelectorAll("[data-filtro-seg]")].map(
     desplegable => [desplegable.dataset.filtroSeg, conectarFiltroSeguimientos(desplegable)]
@@ -1839,9 +1844,10 @@ function pintarReporteSeguimientos() {
   const columnasVisibles = () => columnas.filter(c => visibles.has(c.id));
   const soloMarcadas = () => !tabla.vista && tabla.ids.size > 0;
   const filasExportables = filas => soloMarcadas() ? filas.filter(r => tabla.ids.has(r.id)) : filas;
-  const criteriosPendientes = () => !aplicados || JSON.stringify(filtros()) !== JSON.stringify(aplicados);
+  const sinBusqueda = ({ q, ...resto }) => resto;
+  const criteriosPendientes = () => !aplicados || JSON.stringify(sinBusqueda(filtros())) !== JSON.stringify(sinBusqueda(aplicados));
   const filasConsulta = cols => aplicados && !criteriosPendientes() && !cargando
-    ? filasTabla(tipo, registros, cols, valor) : [];
+    ? filasTabla(tipo, filtrarSeguimientos(registros, filtros()), cols, valor) : [];
   tabla.actualizarExportacion = () => {
     const filas = filasConsulta(columnasVisibles());
     for (const boton of exportar) boton.disabled = exportando || !filasExportables(filas).length;
@@ -1861,6 +1867,7 @@ function pintarReporteSeguimientos() {
       : cargando ? "" : pendientes ? "Define los filtros y pulsa Consultar." : `${filas.length} seguimientos`;
     const totalPaginas = Math.ceil(filas.length / FILAS_PAGINA_SEGUIMIENTO);
     pagina = Math.max(0, Math.min(pagina, totalPaginas - 1));
+    if (vigente()) REP_SEG = { clave: contextoVista, registros, aplicados, filtros: f, pagina };
     const inicio = pagina * FILAS_PAGINA_SEGUIMIENTO;
     const filasPagina = filas.slice(inicio, inicio + FILAS_PAGINA_SEGUIMIENTO);
     paginas.hidden = totalPaginas < 2;
@@ -1946,7 +1953,7 @@ function pintarReporteSeguimientos() {
       } });
       if (!resultado) return;
       aplicados = f;
-      registros = filtrarSeguimientos(resultado, f);
+      registros = resultado;
       pagina = 0;
       tabla.ids.clear();
       tabla.vista = "";
@@ -1976,9 +1983,10 @@ function pintarReporteSeguimientos() {
     pagina += Number(boton.dataset.segPaso);
     pintar();
   });
-  form.elements.q.addEventListener("input", pintar);
+  form.elements.q.addEventListener("input", () => { pagina = 0; pintar(); });
   limpiar.addEventListener("click", () => {
     form.elements.q.value = "";
+    pagina = 0;
     form.elements.q.focus();
     pintar();
   });
@@ -2001,7 +2009,7 @@ function pintarReporteSeguimientos() {
   }));
   for (const boton of exportar) boton.addEventListener("click", async () => {
     if (exportando || cargando || criteriosPendientes()) return;
-    const f = aplicados;
+    const f = filtros();
     if (!periodoValido(f)) return;
     const criterios = [...form.querySelectorAll("select")].filter(el => el.value)
       .map(el => {
@@ -2045,6 +2053,14 @@ function pintarReporteSeguimientos() {
     }
   });
   llenarFiltros();
+  if (restaurar) {
+    for (const campo of ["q", "desde", "hasta", "estatus", "bandera"]) form.elements[campo].value = restaurar[campo] || "";
+    for (const [campo, clave] of [["proyecto", "proyectos"], ["instancia", "instancias"], ["responsable", "responsables"]]) {
+      const ids = new Set(restaurar[clave] || []);
+      for (const opcion of form.elements[campo].options) opcion.selected = ids.has(opcion.value);
+    }
+    for (const sincronizar of filtrosDesplegables.values()) sincronizar();
+  }
   pintar();
 }
 

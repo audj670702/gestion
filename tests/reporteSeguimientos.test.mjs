@@ -131,3 +131,10 @@ test('instancias y responsables admiten varias opciones y se combinan entre sí'
   assert.deepEqual(filtrarSeguimientos(filas, { responsables: ['r1', 'r2'], instancias: ['i1', 'i2'] }), filas.slice(0, 2));
   assert.deepEqual(filtrarSeguimientos(filas, { responsables: [], instancias: [] }), filas);
 });
+
+
+test('busqueda global reconoce todos los campos y palabras en distintas columnas', () => {
+  const fila = { fecha: '5/12/26, 10:30', dia: '2026-12-05', proyecto: 'GES-0020 Puente', estatus: 'En proceso', bandera: 'Dificultad', instancias: [{ id: 'i', nombre: 'Obras Públicas' }], responsable: 'María Pérez', autor: 'Juan López', referencia: 'Escritura', nota: 'Revisión técnica' };
+  for (const q of ['10:30', '2026-12-05', 'GES-0020', 'proceso', 'dificultad', 'obras publicas', 'maria', 'juan', 'escritura', 'revision tecnica', 'puente lopez escritura']) assert.deepEqual(filtrarSeguimientos([fila], { q }), [fila], q);
+  assert.deepEqual(filtrarSeguimientos([fila], { q: 'puente inexistente' }), []);
+});

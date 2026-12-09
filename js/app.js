@@ -57,9 +57,9 @@ import { generarReporteProyectos, generarExcelTabla } from "./reporteProyectos.j
 import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitidos, prepararReporteHitos, generarReporteHitos, ConsultaHitosCancelada } from "./reporteHitos.js?v=0.15.16";
 
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
-  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.34";
+  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.36";
 
-export const VERSION = "GESTION_APP v0.15.35";
+export const VERSION = "GESTION_APP v0.15.36";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -229,6 +229,7 @@ function abrirPanel() {
   window.location.assign(u.toString());
 }
 async function actualizar() {
+  const consultaAnterior = location.hash === "#/seguimientos" ? REP_SEG : null;
   cerrarMenu();
   const c = await tarea(() => contexto());
   if (!c) return;
@@ -238,7 +239,9 @@ async function actualizar() {
   if (!modosDisponibles().includes(S.modo)) S.modo = resolverModo();
   pintarModo();
   await cargarLista();
+  if (consultaAnterior?.clave === claveConsultaSeg() && consultaAnterior.filtros) REP_SEG = { ...consultaAnterior, registros: [], aplicados: null, pagina: 0, seleccion: [], aviso: "" };
   ruta();
+  if (consultaAnterior?.aplicados && consultaAnterior.clave === claveConsultaSeg() && location.hash === "#/seguimientos") $("#reporteSeguimientos form")?.requestSubmit();
   aviso("Información actualizada.");
 }
 
@@ -344,6 +347,7 @@ async function tarea(fn, { mensajeOk = "", mensajeCarga = "Procesando solicitud�
 
 // ── Pantallas de acceso ──────────────────────────────────────
 function pantalla(tipo, mensaje = "") {
+  REP_SEG = null;
   $("#view").innerHTML = "";
   const g = $("#gate");
   g.hidden = false;
@@ -838,6 +842,7 @@ async function abrirProyecto(id, { silencioso = false } = {}) {
   if (!r) { location.hash = "#/"; return; }
   prepararTablasProyecto(r.proyecto.id);
   S.det = r;
+  if (REP_SEG?.aplicados) actualizarFilasConsultaSeg(id, filasReporteSeguimientos(r, r.proyecto));
   const i = S.proyectos.findIndex(p => p.id === id);
   if (i >= 0) S.proyectos[i] = r.proyecto;
   pintarProyecto();
@@ -1724,19 +1729,45 @@ function conectarFiltroSeguimientos(desplegable) {
   return sincronizar;
 }
 
-const responsableReporteId = p => p.responsableId || p.responsable?.id || responsable(p) || "sin-asignar";
-const UMBRAL_EXPEDIENTES_SEGUIMIENTO = 10;
+const responsableReporteId = p => p.responsableUsrId || p.responsableId || p.responsable?.id || "sin-asignar";
 const FILAS_PAGINA_SEGUIMIENTO = 50;
 
 // Consulta en memoria, aislada por sesión, organización y modo de vista.
 let REP_SEG = null;
+const claveConsultaSeg = () => JSON.stringify([claveReporteHitos(), usr().usrId || "", rolApp(), [...(usr().roles || [])].sort()]);
+const ordenConsultaSeg = (a,b) => b.instante - a.instante || b.dia.localeCompare(a.dia) || a.proyecto.localeCompare(b.proyecto, "es", { numeric: true });
+function actualizarFilasConsultaSeg(proyectoId, filas) {
+  const cache = REP_SEG;
+  if (!cache?.aplicados || cache.clave !== claveConsultaSeg() || !hasToken()) return;
+  const { q, ...f } = cache.aplicados;
+  const nuevas = filtrarSeguimientos(filas, f);
+  cache.registros = [...cache.registros.filter(r => r.proyectoId !== proyectoId), ...nuevas].sort(ordenConsultaSeg);
+}
+async function actualizarProyectoEnReporteSeg(proyectoId) {
+  const cache = REP_SEG, clave = claveConsultaSeg();
+  if (!cache?.aplicados || cache.clave !== clave || !hasToken()) return;
+  const f = cache.aplicados;
+  if (f.proyectos?.length && !f.proyectos.includes(proyectoId)) return;
+  const vigente = () => REP_SEG === cache && hasToken() && clave === claveConsultaSeg();
+  try {
+    const filas = await consultarSeguimientos({ consultar: api, vista: S.modo, vigente, preparar: filasReporteSeguimientos, filtros: { ...f, proyectos: [proyectoId] } });
+    if (vigente()) actualizarFilasConsultaSeg(proyectoId, filas);
+  } catch (error) {
+    if (vigente()) {
+      cache.registros = cache.registros.filter(r => r.proyectoId !== proyectoId);
+      cache.aviso = "No se pudo actualizar un proyecto del reporte. Pulsa Actualizar para verificar los resultados.";
+    }
+  }
+}
 function pintarReporteSeguimientos() {
   const tipo = "reporteSeg";
-  const tabla = TABLAS[tipo] = { ids: new Set(), vista: "", columna: "", sentido: 1 };
+  const contextoVista = claveConsultaSeg(), vista = S.modo;
+  if (REP_SEG?.clave !== contextoVista) REP_SEG = null;
+  const tabla = TABLAS[tipo] = { ids: new Set(REP_SEG?.seleccion || []), vista: REP_SEG?.vistaTabla || "", columna: REP_SEG?.columna || "", sentido: REP_SEG?.sentido || 1 };
   const columnas = COLUMNAS_SEGUIMIENTO.map(([id, t]) => ({
     id, t, orden: id === "fecha" ? r => r.instante : undefined
   }));
-  const visibles = new Set(columnas.map(c => c.id));
+  const visibles = new Set(REP_SEG?.columnas || columnas.map(c => c.id));
   $("#view").innerHTML = `<section id="reporteSeguimientos">
     <header class="hero"><div class="row wrap"><h1 style="margin-right:auto">Reporte de seguimientos</h1>
       ${botonesExportar("data-seg-reporte-exportar")}</div></header>
@@ -1771,14 +1802,14 @@ function pintarReporteSeguimientos() {
       <button type="button" class="rt-btn" data-reporte-seg-columnas aria-controls="reporteSegColumnas" aria-expanded="false">Columnas</button>
     </div>
     <div class="rcols" id="reporteSegColumnas" hidden>
-      ${columnas.map(c => `<label class="check"><input type="checkbox" value="${c.id}" checked> ${esc(c.t)}</label>`).join("")}
+      ${columnas.map(c => `<label class="check"><input type="checkbox" value="${c.id}" ${visibles.has(c.id) ? "checked" : ""}> ${esc(c.t)}</label>`).join("")}
     </div>
     <p class="muted sm" data-seg-reporte-estado role="status"></p>
     <div class="reporte-seg-carga" data-seg-reporte-carga role="status" hidden>
       <span class="spinner" aria-hidden="true"></span>
       <strong>Consultando seguimientos…</strong>
-      <span data-seg-reporte-progreso>Verificando proyectos disponibles…</span>
-      <progress aria-label="Expedientes consultados"></progress>
+      <span data-seg-reporte-progreso>Consultando registros autorizados…</span>
+      <progress aria-label="Consulta de seguimientos"></progress>
     </div>
     <div id="reporteSegTabla"></div>
     <div class="rt-bar" data-seg-reporte-paginas hidden>
@@ -1786,16 +1817,6 @@ function pintarReporteSeguimientos() {
       <span data-seg-pagina></span>
       <button type="button" class="rt-btn" data-seg-paso="1">Siguiente</button>
     </div>
-    <dialog class="reporte-seg-confirmar" aria-labelledby="reporteSegConfirmarTitulo">
-      <form method="dialog">
-        <h2 id="reporteSegConfirmarTitulo">La consulta puede tardar</h2>
-        <p data-seg-reporte-advertencia></p>
-        <div class="row wrap">
-          <button type="submit" value="cancelar" class="btn" autofocus>Ajustar filtros</button>
-          <button type="submit" value="consultar" class="btn pri">Consultar</button>
-        </div>
-      </form>
-    </dialog>
   </section>`;
   const panel = $("#reporteSeguimientos"), form = panel.querySelector("form");
   const estado = panel.querySelector("[data-seg-reporte-estado]"), salida = $("#reporteSegTabla");
@@ -1807,24 +1828,17 @@ function pintarReporteSeguimientos() {
   const indicador = panel.querySelector("[data-seg-reporte-carga]");
   const barraProgreso = indicador.querySelector("progress");
   const textoProgreso = indicador.querySelector("[data-seg-reporte-progreso]");
-  const avisoConsulta = panel.querySelector("dialog");
   const paginas = panel.querySelector("[data-seg-reporte-paginas]");
   const exportar = [...panel.querySelectorAll("[data-seg-reporte-exportar]")];
-  const contextoVista = claveReporteHitos(), vista = S.modo;
-  const vigente = () => panel.isConnected && location.hash === "#/seguimientos" && hasToken() && contextoVista === claveReporteHitos();
-  const consultar = (f, { proyectos, ...opciones } = {}) => {
-    const responsables = new Set(f.responsables);
-    return consultarSeguimientos({
-      consultar: api, vista, vigente, preparar: filasReporteSeguimientos, proyectoIds: f.proyectos,
-      incluirProyecto: p => (!proyectos || proyectos.has(p.id))
-        && (!f.estatus || claveEstatus(p) === f.estatus)
-        && (!responsables.size || responsables.has(String(responsableReporteId(p)))),
-      ...opciones
-    });
+  const vigente = () => panel.isConnected && location.hash === "#/seguimientos" && hasToken() && contextoVista === claveConsultaSeg();
+  const consultar = (f, { proyectos } = {}) => {
+    const ids = proyectos ? [...proyectos].filter(id => !f.proyectos.length || f.proyectos.includes(id)) : f.proyectos;
+    if (proyectos && !ids.length) return Promise.resolve([]);
+    return consultarSeguimientos({ consultar: api, vista, vigente, preparar: filasReporteSeguimientos, filtros: { ...f, proyectos: ids } });
   };
-  if (REP_SEG?.clave !== contextoVista) REP_SEG = null;
   let registros = REP_SEG?.registros || [], aplicados = REP_SEG?.aplicados || null, cargando = false, exportando = false, pagina = REP_SEG?.pagina || 0;
   const restaurar = REP_SEG?.filtros || aplicados;
+  let avisoCache = REP_SEG?.aviso || "";
 
   const filtrosDesplegables = new Map([...form.querySelectorAll("[data-filtro-seg]")].map(
     desplegable => [desplegable.dataset.filtroSeg, conectarFiltroSeguimientos(desplegable)]
@@ -1855,6 +1869,7 @@ function pintarReporteSeguimientos() {
     const f = filtros(), cols = columnasVisibles(), pendientes = criteriosPendientes();
     limpiar.hidden = !f.q;
     botonConsultar.disabled = cargando || exportando || !periodoValido(f);
+    botonConsultar.textContent = pendientes ? "Consultar" : "Actualizar";
     const filas = filasConsulta(cols);
     for (const boton of exportar) boton.disabled = exportando || !filasExportables(filas).length;
     controles.hidden = cargando || pendientes;
@@ -1863,10 +1878,10 @@ function pintarReporteSeguimientos() {
       botonColumnas.setAttribute("aria-expanded", "false");
     }
     estado.textContent = !periodoValido(f) ? "La fecha Desde debe ser anterior o igual a Hasta."
-      : cargando ? "" : pendientes ? "Define los filtros y pulsa Consultar." : `${filas.length} seguimientos`;
+      : cargando ? "" : pendientes ? "Define los filtros y pulsa Consultar." : `${filas.length} seguimientos${avisoCache ? " · " + avisoCache : ""}`;
     const totalPaginas = Math.ceil(filas.length / FILAS_PAGINA_SEGUIMIENTO);
     pagina = Math.max(0, Math.min(pagina, totalPaginas - 1));
-    if (vigente()) REP_SEG = { clave: contextoVista, registros, aplicados, filtros: f, pagina };
+    if (vigente()) REP_SEG = { clave: contextoVista, registros, aplicados, filtros: f, pagina, columnas: [...visibles], seleccion: [...tabla.ids], vistaTabla: tabla.vista, columna: tabla.columna, sentido: tabla.sentido, aviso: avisoCache };
     const inicio = pagina * FILAS_PAGINA_SEGUIMIENTO;
     const filasPagina = filas.slice(inicio, inicio + FILAS_PAGINA_SEGUIMIENTO);
     paginas.hidden = totalPaginas < 2;
@@ -1922,35 +1937,18 @@ function pintarReporteSeguimientos() {
     }
   }
 
-  function confirmar(cantidad) {
-    if (cantidad < UMBRAL_EXPEDIENTES_SEGUIMIENTO) return true;
-    indicador.hidden = true;
-    avisoConsulta.querySelector("[data-seg-reporte-advertencia]").textContent =
-      `Los criterios elegidos requieren revisar ${cantidad} expedientes. Puedes acotar por proyecto, estatus o responsable para reducir la espera.`;
-    avisoConsulta.returnValue = "";
-    return new Promise(resolve => {
-      avisoConsulta.addEventListener("close", () => resolve(avisoConsulta.returnValue === "consultar"), { once: true });
-      avisoConsulta.showModal();
-    });
-  }
-
   async function cargar() {
     const f = filtros();
     if (cargando || exportando || !periodoValido(f)) return;
     cargando = true;
     indicador.hidden = false;
     barraProgreso.removeAttribute("value");
-    textoProgreso.textContent = "Verificando proyectos disponibles…";
+    textoProgreso.textContent = "Consultando registros autorizados…";
     pintar();
     let errorConsulta = "";
     try {
-      const resultado = await consultar(f, { confirmar, progreso: (completos, total) => {
-        indicador.hidden = false;
-        barraProgreso.max = Math.max(1, total);
-        barraProgreso.value = completos;
-        textoProgreso.textContent = `${completos} de ${total} expedientes revisados`;
-      } });
-      if (!resultado) return;
+      const resultado = await consultar(f);
+      avisoCache = "";
       aplicados = f;
       registros = resultado;
       pagina = 0;
@@ -2370,6 +2368,7 @@ function dlgAnotarActividad(a) {
       if (!resultado || !boton.isConnected) return;
       cerrarDialogo();
       if (S.det?.proyecto.id === a.proyectoId) await abrirProyecto(a.proyectoId, { silencioso: true });
+      else await actualizarProyectoEnReporteSeg(a.proyectoId);
     } finally {
       boton.disabled = false;
     }
@@ -2569,6 +2568,7 @@ function dlgBandera(boton) {
     if (S.det === detalle) {
       registro.relevante = bandera === "DIFICULTAD";
       if (admiteAtencion) registro.bandera = r.bandera || bandera;
+      if (REP_SEG?.aplicados) actualizarFilasConsultaSeg(detalle.proyecto.id, filasReporteSeguimientos(detalle, detalle.proyecto));
       if (boton.isConnected && boton.closest(".req-seg, .seg-detalle")) boton.outerHTML = controlBandera(registro);
       pintarSegTabla();
       pintarReqTabla();

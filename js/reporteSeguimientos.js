@@ -11,40 +11,24 @@ export const verificarConsultaSeguimientos = vigente => {
   if (!vigente()) throw new Error('La consulta cambió. Genera el reporte desde la vista actual.');
 };
 
-export async function consultarSeguimientos({ consultar, vista, vigente, preparar, proyectoId = '', proyectoIds = proyectoId ? [proyectoId] : [], incluirProyecto = () => true, confirmar = () => true, progreso = () => {} }) {
+export async function consultarSeguimientos({ consultar, vista, vigente, preparar, filtros = {} }) {
   const comprobar = () => verificarConsultaSeguimientos(vigente);
   comprobar();
-  const lista = await consultar('PROYECTOS', { vista });
+  const { q, ...criterios } = filtros;
+  const resultado = await consultar('SEG_REPORTE', { vista, filtros: criterios });
   comprobar();
-  if (!Array.isArray(lista?.proyectos)) throw new Error('No se pudo verificar el alcance de proyectos.');
-  const permitidos = new Map(lista.proyectos.map(p => [p.id, p]));
-  const seleccionados = new Set(proyectoIds);
-  if (proyectoIds.some(id => !permitidos.has(id))) throw new Error('El proyecto ya no está disponible en esta vista.');
-  const ids = [...permitidos.values()].filter(p => (!seleccionados.size || seleccionados.has(p.id)) && incluirProyecto(p)).map(p => p.id);
-  if (!(await confirmar(ids.length))) return null;
-  comprobar();
-  progreso(0, ids.length);
+  if (!Array.isArray(resultado?.grupos)) throw new Error('No se pudo verificar el alcance de seguimientos.');
+  const seleccionados = new Set(criterios.proyectos || []);
+  const vistos = new Set();
   const filas = [];
-  let siguiente = 0, completos = 0, fallo;
-  async function cargar() {
-    while (siguiente < ids.length && !fallo) {
-      try {
-        comprobar();
-        const id = ids[siguiente++];
-        const detalle = await consultar('PROYECTO', { proyectoId: id, vista });
-        comprobar();
-        if (detalle?.proyecto?.id !== id || !Array.isArray(detalle.seguimiento)) {
-          throw new Error('No se pudo verificar el seguimiento de un proyecto.');
-        }
-        for (const fila of preparar(detalle, permitidos.get(id))) filas.push(fila);
-        progreso(++completos, ids.length);
-      } catch (error) {
-        fallo ||= error;
-      }
+  for (const grupo of resultado.grupos) {
+    const id = grupo?.proyecto?.id;
+    if (!id || vistos.has(id) || (seleccionados.size && !seleccionados.has(id)) || !Array.isArray(grupo.seguimiento)) {
+      throw new Error('No se pudo verificar el seguimiento de un proyecto.');
     }
+    vistos.add(id);
+    for (const fila of preparar(grupo, grupo.proyecto)) filas.push(fila);
   }
-  await Promise.all(Array.from({ length: Math.min(3, ids.length) }, cargar));
-  if (fallo) throw fallo;
   comprobar();
   return filas.sort((a, b) => b.instante - a.instante || b.dia.localeCompare(a.dia) || a.proyecto.localeCompare(b.proyecto, 'es', { numeric: true }));
 }

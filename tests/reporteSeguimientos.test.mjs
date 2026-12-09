@@ -3,38 +3,29 @@ import assert from 'node:assert/strict';
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, generarReporteSeguimientos } from '../js/reporteSeguimientos.js';
 
 for (const vista of ['DIRECCION', 'OPERACION', 'INSTANCIA']) {
-  test(`consulta con el alcance de ${vista}`, async () => {
+  test(`consulta directa con el alcance de ${vista}`, async () => {
     const llamadas = [];
     const consultar = async (accion, datos) => {
       llamadas.push(accion);
       assert.equal(datos.vista, vista);
-      if (accion === 'PROYECTOS') return { proyectos: [{ id: 'permitido' }] };
-      assert.equal(datos.proyectoId, 'permitido');
-      return { proyecto: { id: 'permitido' }, seguimiento: [] };
+      assert.deepEqual(datos.filtros, { proyectos: ['permitido'], bandera: 'NORMAL' });
+      return { grupos: [{ proyecto: { id: 'permitido' }, seguimiento: [] }] };
     };
     const opciones = { consultar, vista, vigente: () => true, preparar: detalle => detalle.seguimiento };
-    assert.deepEqual(await consultarSeguimientos(opciones), []);
-    assert.deepEqual(llamadas, ['PROYECTOS', 'PROYECTO']);
-    llamadas.length = 0;
-    await assert.rejects(consultarSeguimientos({ ...opciones, proyectoId: 'retirado' }), /ya no está disponible/);
-    assert.deepEqual(llamadas, ['PROYECTOS']);
+    assert.deepEqual(await consultarSeguimientos({ ...opciones, filtros: { proyectos: ['permitido'], bandera: 'NORMAL', q: 'local' } }), []);
+    assert.deepEqual(llamadas, ['SEG_REPORTE']);
   });
 }
 
-test('un detalle fuera de alcance o un cambio de sesión impiden obtener filas', async () => {
-  let prepararLlamado = false;
+test('un grupo fuera de selección o un cambio de sesión impiden obtener filas', async () => {
   let vigente = true;
-  const opciones = {
-    vista: 'INSTANCIA', vigente: () => vigente,
-    preparar: () => { prepararLlamado = true; return []; }
-  };
-  const consultar = detalle => async accion => accion === 'PROYECTOS' ? { proyectos: [{ id: '1' }] } : detalle();
+  const opciones = { vista: 'INSTANCIA', vigente: () => vigente, filtros: { proyectos: ['1'] }, preparar: () => [] };
+  const consultar = grupo => async () => ({ grupos: [grupo()] });
   await assert.rejects(consultarSeguimientos({ ...opciones, consultar: consultar(() => ({ proyecto: { id: '2' }, seguimiento: [] })) }), /verificar el seguimiento/);
   await assert.rejects(consultarSeguimientos({ ...opciones, consultar: consultar(() => {
     vigente = false;
     return { proyecto: { id: '1' }, seguimiento: [] };
   }) }), /La consulta cambió/);
-  assert.equal(prepararLlamado, false);
 });
 
 test('combina todos los filtros e incluye los extremos del período en hora de México', () => {
@@ -77,45 +68,20 @@ test('PDF conserva las columnas elegidas y el orden de las filas recibidas', asy
   assert.equal(tabla.columnStyles[9], undefined);
 });
 
-test('la confirmación ocurre después de acotar proyectos autorizados y antes de abrir expedientes', async () => {
-  const llamadas = [], avances = [];
-  let aceptar = false;
-  const opciones = {
-    vista: 'DIRECCION', vigente: () => true,
-    consultar: async (accion, datos) => {
-      llamadas.push([accion, datos.proyectoId]);
-      if (accion === 'PROYECTOS') return { proyectos: [{ id: 'abierto' }, { id: 'cerrado' }] };
-      return { proyecto: { id: datos.proyectoId }, seguimiento: [] };
-    },
-    incluirProyecto: p => p.id !== 'cerrado',
-    confirmar: n => { assert.equal(n, 1); return aceptar; },
-    preparar: detalle => detalle.seguimiento,
-    progreso: (hechos, total) => avances.push([hechos, total])
-  };
-  assert.equal(await consultarSeguimientos(opciones), null);
-  assert.deepEqual(llamadas, [['PROYECTOS', undefined]]);
-  assert.deepEqual(avances, []);
-  aceptar = true;
-  assert.deepEqual(await consultarSeguimientos(opciones), []);
-  assert.deepEqual(llamadas, [['PROYECTOS', undefined], ['PROYECTOS', undefined], ['PROYECTO', 'abierto']]);
-  assert.deepEqual(avances, [[0, 1], [1, 1]]);
-});
-
-test('la consulta múltiple abre solo los proyectos seleccionados y autorizados', async () => {
+test('la consulta múltiple envía todos los filtros al backend y no abre expedientes', async () => {
   const pedidos = [];
+  const filtros = { proyectos: ['c', 'a'], responsables: ['r'], instancias: ['i'], estatus: 'EN_PROCESO', bandera: 'ATENCION', desde: '2026-11-01', hasta: '2026-11-30' };
   const opciones = {
-    vista: 'DIRECCION', vigente: () => true,
+    vista: 'DIRECCION', vigente: () => true, filtros,
     consultar: async (accion, datos) => {
-      if (accion === 'PROYECTOS') return { proyectos: ['a', 'b', 'c'].map(id => ({ id })) };
-      pedidos.push(datos.proyectoId);
-      return { proyecto: { id: datos.proyectoId }, seguimiento: [] };
+      pedidos.push(accion);
+      assert.deepEqual(datos.filtros, filtros);
+      return { grupos: ['a', 'c'].map(id => ({ proyecto: { id }, seguimiento: [] })) };
     },
     preparar: detalle => detalle.seguimiento
   };
-  await consultarSeguimientos({ ...opciones, proyectoIds: ['c', 'a'] });
-  assert.deepEqual(pedidos, ['a', 'c']);
-  await assert.rejects(consultarSeguimientos({ ...opciones, proyectoIds: ['c', 'ajeno'] }), /ya no está disponible/);
-  assert.deepEqual(pedidos, ['a', 'c']);
+  await consultarSeguimientos(opciones);
+  assert.deepEqual(pedidos, ['SEG_REPORTE']);
   const filas = ['a', 'b', 'c'].map(proyectoId => ({ proyectoId }));
   assert.deepEqual(filtrarSeguimientos(filas, { proyectos: ['c', 'a'] }), [filas[0], filas[2]]);
   assert.deepEqual(filtrarSeguimientos(filas, { proyectos: [] }), filas);

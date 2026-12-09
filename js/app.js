@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.36";
 
-export const VERSION = "GESTION_APP v0.15.39";
+export const VERSION = "GESTION_APP v0.15.40";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -117,13 +117,41 @@ function resolverModo() {
   try { guardado = localStorage.getItem(claveModo()) || ""; } catch (_) { /* sin almacenamiento */ }
   return ms.includes(guardado) ? guardado : (ms[0] || null);
 }
+// Aviso temporal de contexto: no bloquea interacción ni espera a las consultas.
+let avisoModoTimer = null;
+function ocultarAvisoModo() {
+  clearTimeout(avisoModoTimer);
+  avisoModoTimer = null;
+  const el = $("#avisoModoVista");
+  if (el) { el.hidden = true; el.textContent = ""; }
+}
+function mostrarAvisoModo(modo) {
+  ocultarAvisoModo();
+  if (!MODOS[modo]) return;
+  let el = $("#avisoModoVista");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "avisoModoVista";
+    el.className = "aviso-modo-vista";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    el.setAttribute("aria-atomic", "true");
+    document.body.appendChild(el);
+  }
+  el.dataset.tone = modo;
+  el.innerHTML = `<div class="aviso-modo-tarjeta">${ICONOS_VISTA[modo]}<span>Modo de vista</span><strong>${MODOS[modo].t.toUpperCase()}</strong><div class="aviso-modo-tiempo" aria-hidden="true"><i></i></div></div>`;
+  el.hidden = false;
+  avisoModoTimer = setTimeout(ocultarAvisoModo, 2000);
+}
 function pintarModo() {
+  const modoAnterior = document.body.dataset.modo;
   const b = $("#modeBand");
   b.hidden = true; // la vista se indica en la barra superior, bajo la EO
   const t = $("#modoTxt");
   t.hidden = !S.modo;
   if (S.modo) { t.textContent = MODOS[S.modo].band; document.body.dataset.modo = S.modo; }
-  else { delete document.body.dataset.modo; }
+  else { delete document.body.dataset.modo; ocultarAvisoModo(); }
+  if (S.modo && modoAnterior !== S.modo) mostrarAvisoModo(S.modo);
   const ms = modosDisponibles(), box = $("#menuModos");
   box.hidden = ms.length < 2;
   box.innerHTML = ms.length < 2 ? "" : `<span class="menu-sec">VISTA</span>` + ms.map(m =>
@@ -348,6 +376,7 @@ async function tarea(fn, { mensajeOk = "", mensajeCarga = "Procesando solicitud�
 
 // ── Pantallas de acceso ──────────────────────────────────────
 function pantalla(tipo, mensaje = "") {
+  ocultarAvisoModo();
   delete document.body.dataset.modo;
   REP_SEG = null;
   $("#view").innerHTML = "";

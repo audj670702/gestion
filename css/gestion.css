@@ -838,3 +838,9 @@ dialog.programar .dlg-x:hover{background:rgba(255,255,255,.3)}
 .seg-col-arrastrando{opacity:.55}
 .seg-col-destino{outline:2px solid var(--blue);outline-offset:-2px}
 .reporte-seg-columna .rt-btn{padding:3px 8px;min-height:26px}
+
+/* GESTIÓN v0.15.38 · limpieza explícita de búsquedas en seguimientos */
+#reporteSeguimientos .rt-search>input{flex:1 1 0;min-width:0;width:0;padding:0;border:0;box-shadow:none;background:transparent}
+#reporteSeguimientos .rt-search>.rt-clear{flex:0 0 26px;width:26px;height:26px;display:grid;place-items:center;padding:0;font-size:20px;line-height:1;opacity:1}
+#reporteSeguimientos .rt-search>.rt-clear:disabled{opacity:.4;cursor:default}
+#reporteSeguimientos .seg-buscar-opciones{height:32px;min-width:0;width:100%;padding:0 5px;gap:3px;flex:none;box-sizing:border-box}

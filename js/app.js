@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.36";
 
-export const VERSION = "GESTION_APP v0.15.37";
+export const VERSION = "GESTION_APP v0.15.38";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -1718,6 +1718,11 @@ function conectarFiltroSeguimientos(desplegable) {
     }
   });
   buscar.addEventListener("input", mostrarOpciones);
+  desplegable.querySelector("[data-seg-limpiar-opciones]")?.addEventListener("click", () => {
+    buscar.value = "";
+    mostrarOpciones();
+    buscar.focus();
+  });
   lista.addEventListener("click", e => {
     const opcion = e.target.closest("button");
     if (!opcion) return;
@@ -1785,7 +1790,7 @@ function pintarReporteSeguimientos() {
             <details name="reporte-seg-filtros" data-filtro-seg="${id}">
               <summary aria-labelledby="reporteSegFiltro-${id} reporteSegValor-${id}"><span id="reporteSegValor-${id}">${opcion}</span></summary>
               <div class="reporte-seg-menu">
-                <input type="search" aria-label="Buscar opciones de ${etiqueta}" placeholder="Buscar opción…" autocomplete="off">
+                <span class="rt-search pro-buscar seg-buscar-opciones"><input type="search" aria-label="Buscar opciones de ${etiqueta}" placeholder="Buscar opción…" autocomplete="off"><button type="button" class="rt-clear" data-seg-limpiar-opciones aria-label="Limpiar búsqueda de opciones" title="Limpiar búsqueda">×</button></span>
                 <div class="reporte-seg-opciones" role="group" aria-labelledby="reporteSegFiltro-${id}"></div>
                 <p class="muted xs" role="status" hidden>Sin coincidencias.</p>
                 ${plural ? `<button type="button" class="rt-btn reporte-seg-todos" data-restablecer-filtro>Restablecer a ${opcion.toLowerCase()}</button>` : ""}
@@ -1804,7 +1809,7 @@ function pintarReporteSeguimientos() {
       <div class="row wrap reporte-seg-resultados-titulo"><strong>Resultados</strong><span class="muted xs" data-seg-total></span></div>
     <div class="rt-bar reporte-seg-barra-resultados" data-reporte-seg-controles hidden>
       <label class="f reporte-seg-buscar"><span class="rt-search pro-buscar"><input type="search" name="q" form="segConsultaForm" aria-label="Buscar / filtrar resultados cargados" placeholder="Buscar / filtrar resultados" autocomplete="off">
-        <button type="button" class="rt-clear" data-reporte-seg-limpiar aria-label="Limpiar búsqueda" hidden>×</button></span></label>
+        <button type="button" class="rt-clear" data-reporte-seg-limpiar aria-label="Limpiar búsqueda" title="Limpiar búsqueda">×</button></span></label>
       <button type="button" class="rt-btn" data-seg-refrescar title="Actualizar consulta" aria-label="Actualizar consulta">↻</button>
       ${filtroSeleccionHTML(tipo)}
       <button type="button" class="rt-btn" data-reporte-seg-columnas aria-controls="reporteSegColumnas" aria-expanded="false">Columnas</button>
@@ -1881,7 +1886,7 @@ function pintarReporteSeguimientos() {
   };
   function pintar() {
     const f = filtros(), cols = columnasVisibles(), pendientes = criteriosPendientes();
-    limpiar.hidden = !f.q;
+    limpiar.disabled = !f.q;
     botonConsultar.disabled = cargando || exportando || !periodoValido(f);
     botonConsultar.textContent = pendientes ? "Consultar" : "Actualizar";
     const criterios = [...form.querySelectorAll("select")].filter(el => el.value).map(el => el.dataset.etiqueta + ": " + [...el.selectedOptions].map(o => o.text).join(", "));

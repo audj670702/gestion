@@ -37,7 +37,7 @@
 // Dirección e Instancia son de consulta. El estatus se actualiza en el panel.
 import { captureTokenFromHash, hasToken, startLogin, logout } from "./auth.js";
 import { contexto, api, sys, subirADrive, ApiError } from "./api.js?v=0.11.0";
-import { bienvenidaVisitante, bienvenidaUsuario, detallePlan } from "./bienvenida.js?v=0.13.11";
+import { bienvenidaVisitante, bienvenidaUsuario, detallePlan } from "./bienvenida.js?v=0.15.41";
 import { prepararDocumento } from "./documentos.js?v=0.11.0";
 import { documentoLegal } from "./legal.js";
 import {
@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.36";
 
-export const VERSION = "GESTION_APP v0.15.40";
+export const VERSION = "GESTION_APP v0.15.41";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -161,7 +161,6 @@ async function cambiarModo(m) {
   cerrarMenu();
   if (m === S.modo) return;
   S.modo = m;
-  pintarTarjetaIdentidad();
   try { localStorage.setItem(claveModo(), m); } catch (_) { /* sin almacenamiento */ }
   Object.assign(S, { estatus: "TODOS", resumen: "proyectos", q: "", tipo: "", det: null });
   TABLAS.pro.ids.clear();
@@ -191,32 +190,6 @@ function pintarAvatar(el, url, nombre) {
   else { el.innerHTML = ""; el.textContent = iniciales(nombre); }
 }
 // Tarjeta de identidad compacta: se ve en cualquier vista (avatar, nombre, correo, rol y vista activa).
-const ROL_T = { ADM: "Administrador", OPERACION: "Operación", EJECUTIVO: "Dirección", CLIENTE: "Instancia" };
-function asegurarEstiloIdentidad() {
-  if (document.getElementById("idBarCss")) return;
-  const st = document.createElement("style");
-  st.id = "idBarCss";
-  st.textContent = `.id-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 10px}
-.id-bar .avatar{flex:0 0 auto;width:36px;height:36px;font-size:13px}
-.id-txt{display:flex;flex-direction:column;min-width:0;flex:1 1 200px}
-.id-txt b{font-size:14px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.id-txt span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.id-chips{display:flex;gap:6px;flex-wrap:wrap}
-.id-chips .chip{font-size:11px}`;
-  document.head.appendChild(st);
-}
-function pintarTarjetaIdentidad() {
-  if (!S.ctx) return;
-  asegurarEstiloIdentidad();
-  let el = document.getElementById("idBar");
-  if (!el) { el = document.createElement("div"); el.id = "idBar"; el.className = "id-bar"; $("#view").before(el); }
-  const n = nombreMostrar(), foto = urlImagen(usr().avatar || usr().foto);
-  const roles = [ROL_T[rolApp()] || rolApp() || "Usuario", usr().admPrincipal ? "Principal" : ""].filter(Boolean);
-  el.innerHTML = `<span class="avatar" id="idAvatar"></span>
-    <div class="id-txt"><b>${esc(n)}</b><span>${esc(usr().email || S.ctx.email || "")}</span></div>
-    <div class="id-chips">${roles.map(r => `<span class="chip">${esc(r)}</span>`).join("")}${S.modo && MODOS[S.modo] ? `<span class="chip info">Vista: ${esc(MODOS[S.modo].t)}</span>` : ""}</div>`;
-  pintarAvatar(el.querySelector("#idAvatar"), foto, n);
-}
 function pintarIdentidad() {
   const n = nombreMostrar(), foto = urlImagen(usr().avatar || usr().foto);
   $("#eoName").textContent = S.ctx.eo?.nombreMostrar || S.ctx.eo?.nombre || "";
@@ -226,7 +199,6 @@ function pintarIdentidad() {
   pintarAvatar($("#topAvatar"), foto, n);
   pintarAvatar($("#menuAvatar"), foto, n);
   $("#btnPanel").hidden = !esAdm();
-  pintarTarjetaIdentidad();
 }
 let menuOrigen = null;
 function cerrarMenu(devolverFoco = false) {

@@ -844,3 +844,12 @@ dialog.programar .dlg-x:hover{background:rgba(255,255,255,.3)}
 #reporteSeguimientos .rt-search>.rt-clear{flex:0 0 26px;width:26px;height:26px;display:grid;place-items:center;padding:0;font-size:20px;line-height:1;opacity:1}
 #reporteSeguimientos .rt-search>.rt-clear:disabled{opacity:.4;cursor:default}
 #reporteSeguimientos .seg-buscar-opciones{height:32px;min-width:0;width:100%;padding:0 5px;gap:3px;flex:none;box-sizing:border-box}
+
+/* GESTIÓN v0.15.39 · identificación cromática de la vista */
+body[data-modo="DIRECCION"],.menu-modo[data-tone="DIRECCION"]{--vista-color:#6256a3;--vista-inicio:#249abf;--vista-fin:#555ca8;--vista-fondo:#f0eef9}
+body[data-modo="OPERACION"],.menu-modo[data-tone="OPERACION"]{--vista-color:#087b87;--vista-inicio:#1596a5;--vista-fin:#187f9c;--vista-fondo:#e9f6f6}
+body[data-modo="INSTANCIA"],.menu-modo[data-tone="INSTANCIA"]{--vista-color:#2168b4;--vista-inicio:#18a7bf;--vista-fin:#2478d2;--vista-fondo:#edf4fc}
+body[data-modo] .topbar{background:linear-gradient(90deg,var(--vista-inicio,var(--cyan)),var(--vista-fin,var(--blue)))}
+.menu-modo[data-tone],.menu-modo[data-tone].on{color:var(--vista-color,var(--blue))}
+.menu-modo[data-tone].on,.menu-modo[data-tone]:hover{background:var(--vista-fondo,var(--bg))}
+.menu-modo[data-tone]:focus-visible{outline-color:var(--vista-color,var(--blue))}

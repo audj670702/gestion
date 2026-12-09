@@ -59,7 +59,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.36";
 
-export const VERSION = "GESTION_APP v0.15.38";
+export const VERSION = "GESTION_APP v0.15.39";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -123,6 +123,7 @@ function pintarModo() {
   const t = $("#modoTxt");
   t.hidden = !S.modo;
   if (S.modo) { t.textContent = MODOS[S.modo].band; document.body.dataset.modo = S.modo; }
+  else { delete document.body.dataset.modo; }
   const ms = modosDisponibles(), box = $("#menuModos");
   box.hidden = ms.length < 2;
   box.innerHTML = ms.length < 2 ? "" : `<span class="menu-sec">VISTA</span>` + ms.map(m =>
@@ -347,6 +348,7 @@ async function tarea(fn, { mensajeOk = "", mensajeCarga = "Procesando solicitud�
 
 // ── Pantallas de acceso ──────────────────────────────────────
 function pantalla(tipo, mensaje = "") {
+  delete document.body.dataset.modo;
   REP_SEG = null;
   $("#view").innerHTML = "";
   const g = $("#gate");

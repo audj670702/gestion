@@ -57,9 +57,9 @@ import { generarReporteProyectos, generarExcelTabla } from "./reporteProyectos.j
 import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitidos, prepararReporteHitos, generarReporteHitos, ConsultaHitosCancelada } from "./reporteHitos.js?v=0.15.16";
 
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
-  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.36";
+  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.42";
 
-export const VERSION = "GESTION_APP v0.15.41";
+export const VERSION = "GESTION_APP v0.15.42";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -1223,6 +1223,7 @@ function detalleReqHTML(x) {
     </div>` : (esAdm() ? "" : `<p class="muted sm">Vista de consulta.</p>`);
   const anotar = puedeAnotar() ? `<div class="req-nota">
       <textarea id="rqNota" rows="2" placeholder="Anotación sobre este requerimiento…"></textarea>
+    ${camposAccionSeguimiento()}
     ${selectorInstanciasSeg("rqInstancias")}
       <div class="req-nota-pie"><label class="check"><input type="checkbox" id="rqVis" checked> ${esc(etiquetaVisible(x.id))}</label>
       <button class="btn sm pri" data-regnota="${esc(x.id)}">Registrar</button></div>
@@ -1277,7 +1278,9 @@ function dlgDetalleReq(id) {
 async function anotarReq(id) {
   const nota = ($("#rqNota")?.value || "").trim();
   if (!nota) { aviso("Escribe la anotación.", "bad"); return; }
-  const r = await tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: id, nota, instanciasIds: leerInstanciasSeg("rqInstancias"), visibleCliente: $("#rqVis")?.checked === true }));
+  const accion = datosAccionSeguimiento($(".req-nota"));
+  if (!accion) return;
+  const r = await tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: id, nota, ...accion, instanciasIds: leerInstanciasSeg("rqInstancias"), visibleCliente: $("#rqVis")?.checked === true }));
   if (!r) return;
   aviso(r.mensaje || "Anotación registrada.");
   await abrirProyecto(S.det.proyecto.id, { silencioso: true });
@@ -1486,6 +1489,39 @@ document.addEventListener("change", e => {
   }
 });
 
+function camposAccionSeguimiento() {
+  return `<div data-seg-accion>
+    <label class="check"><input type="checkbox" data-seg-requiere> Acción requerida</label>
+    <div data-seg-plazo hidden>
+      <label class="check"><input type="checkbox" data-seg-fijar> Fijar plazo</label>
+      <div data-seg-fecha hidden><label class="f">Fecha compromiso<input type="date" data-seg-compromiso></label></div>
+    </div>
+  </div>`;
+}
+
+function datosAccionSeguimiento(contenedor) {
+  const requiereCumplimiento = contenedor.querySelector("[data-seg-requiere]").checked;
+  const fijar = requiereCumplimiento && contenedor.querySelector("[data-seg-fijar]").checked;
+  const input = contenedor.querySelector("[data-seg-compromiso]");
+  if (fijar && (!input.checkValidity() || !input.value)) {
+    aviso("Indica la fecha compromiso de la acción.", "bad");
+    input.focus();
+    return null;
+  }
+  return { requiereCumplimiento, fechaCompromisoSeguimiento: fijar ? input.value : "" };
+}
+
+function estadoSeguimiento(s) {
+  if (s.tipo === "ACTIVIDAD_CUMPLIDA" || s.fechaCumplimiento) return "Cumplido";
+  if (s.requiereCumplimiento !== true) return "—";
+  const plazo = s.fechaCompromisoSeguimiento;
+  if (!plazo) return "Pendiente · sin fecha";
+  const hoy = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Mexico_City", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  if (plazo < hoy) return "Vencido · " + plazo;
+  if (plazo === hoy) return "Vence hoy · " + plazo;
+  return "Pendiente · " + plazo;
+}
+
 const SEG_COLS = [
   { id: "bandera", t: "Bandera", v: s => SEG_BANDERAS[banderaSeg(s)].nombre },
   { id: "fecha", t: "Fecha", v: s => fechaHora(s.fechaRegistro), orden: s => fechaOrden(s.fechaRegistro) },
@@ -1494,8 +1530,7 @@ const SEG_COLS = [
   { id: "actividad", t: "Actividad", v: s => s.actividadEtiqueta || "" },
   { id: "instancias", t: "Instancias", v: instanciasSeg },
   { id: "visible", t: "Visible para instancia", v: s => s.visibleCliente ? "Sí" : "No" },
-  { id: "estado", t: "Estatus", v: s => s.tipo === "ACTIVIDAD_CUMPLIDA" ? "Cumplido"
-    : s.requiereCumplimiento === true ? (s.fechaCumplimiento ? "Cumplido" : "Pendiente") : "—" },
+  { id: "estado", t: "Estatus", v: estadoSeguimiento },
   { id: "nota", t: "Anotación", v: s => s.nota || "" }
 ];
 function datosTablaSeg(registros) {
@@ -1608,6 +1643,7 @@ function filasReporteSeguimientos(detalle, resumen) {
     return {
       id: JSON.stringify([p.id, s.id]),
       ...fechaSeguimiento(s.fechaRegistro),
+      cumplimiento: estadoSeguimiento(s),
       proyectoId: p.id, proyecto: [p.folio, p.nombre].filter(Boolean).join(" · "),
       estatusId: claveEstatus(p), estatus: etiquetaEstatus(p),
       banderaId: bandera, bandera: SEG_BANDERAS[bandera].nombre,
@@ -2209,7 +2245,8 @@ function vistaSeguimiento() {
       <label class="f"><textarea id="segNota" aria-label="Anotación" rows="3" maxlength="2000" placeholder="Escribe una anotación del proyecto: gestiones, acuerdos, llamadas…"></textarea></label>
       <div class="seg-selectores">
         ${selectorCategoriaSeg()}
-        ${selectorInstanciasSeg("segInstancias")}
+        ${camposAccionSeguimiento()}
+    ${selectorInstanciasSeg("segInstancias")}
       </div>
       <div class="row wrap">
         ${actsDe(p.id).length ? `<select id="segAct"><option value="">Sin relacionar con actividad</option>${actsDe(p.id).map(a => `<option value="${esc(idDe(a))}" data-cumplible="${rolApp() !== "CLIENTE" && puedeCumplir(a) ? 1 : ""}">${esc(fechaCorta(a))} · ${esc(titulo(a))}${cumplida(a) ? " (cumplida)" : ""}</option>`).join("")}</select>` : ""}
@@ -2449,6 +2486,7 @@ function accionActividad(accion, id, fechaOcurrencia = "") {
 function dlgAnotarActividad(a) {
   dialogo(`<h3>Registrar seguimiento</h3><p class="muted">${esc(titulo(a))} · ${esc(fechaCorta(a))}</p>
     <label class="f">Anotación<textarea id="actSegNota" rows="4" maxlength="2000" placeholder="Resultados, acuerdos, responsables y fechas…"></textarea></label>
+    ${camposAccionSeguimiento()}
     ${selectorInstanciasSeg("actSegInstancias")}
     <label class="check"><input type="checkbox" id="actSegVis"> Visible para la instancia</label>
     <p class="muted xs">La anotación queda vinculada a esta actividad en el Seguimiento del proyecto.</p>`,
@@ -2457,10 +2495,12 @@ function dlgAnotarActividad(a) {
     if (!boton || boton.disabled) return;
     const nota = $("#actSegNota").value.trim();
     if (!nota) { aviso("Escribe la anotación.", "bad"); return; }
+    const accion = datosAccionSeguimiento($("#dlgBody"));
+    if (!accion) return;
     const visibleCliente = $("#actSegVis").checked;
     boton.disabled = true;
     try {
-      const resultado = await tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: a.proyectoId, actividadId: a.id, nota, instanciasIds: leerInstanciasSeg("actSegInstancias"), visibleCliente }));
+      const resultado = await tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: a.proyectoId, actividadId: a.id, nota, ...accion, instanciasIds: leerInstanciasSeg("actSegInstancias"), visibleCliente }));
       if (!resultado || !boton.isConnected) return;
       cerrarDialogo();
       if (S.det?.proyecto.id === a.proyectoId) await abrirProyecto(a.proyectoId, { silencioso: true });
@@ -2611,9 +2651,17 @@ function dlgDetalleSeg(id) {
       <dt>Instancias</dt><dd>${esc(instanciasSeg(nota) || "—")}</dd>
       <dt>Visible para instancia</dt><dd>${nota.visibleCliente ? "Sí" : "No"}</dd>
       <dt>Bandera</dt><dd>${controlBandera(nota)}</dd>
+      ${nota.requiereCumplimiento ? `<dt>Cumplimiento</dt><dd>${esc(estadoSeguimiento(nota))}</dd>` : ""}
     </dl>
     <h4>Anotación</h4><p class="seg-texto">${esc(nota.nota || "—")}</p>
-  </section>`, null, { textoCerrar: "Cerrar" });
+  </section>`, nota.requiereCumplimiento && !nota.fechaCumplimiento && nota.puedeActualizar ? async () => {
+    const boton = $('#dlgBody [data-dlg="ok"]') || $('[data-dlg="ok"]');
+    if (!boton || boton.disabled) return;
+    boton.disabled = true;
+    try {
+      await tarea(() => api("SEG_CUMPLIR", { vista: S.modo, proyectoId: S.det.proyecto.id, seguimientoId: id })).then(trasCambio);
+    } finally { boton.disabled = false; }
+  } : null, { textoCerrar: "Cerrar", textoBoton: "Marcar cumplido" });
 }
 
 function dlgBandera(boton) {
@@ -2767,9 +2815,14 @@ function dlgAnotar(id) {
   const x = reqPorId(id);
   dialogo(`<h3>Anotar</h3><p class="muted">${esc(x.etiqueta)}</p>
     <label class="f">Anotación<textarea id="dNota" rows="4"></textarea></label>
+    ${camposAccionSeguimiento()}
     ${selectorInstanciasSeg("dInstancias")}
     <label class="check"><input type="checkbox" id="dVis"> Visible para la instancia</label>`,
-  () => tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: id, nota: $("#dNota").value, instanciasIds: leerInstanciasSeg("dInstancias"), visibleCliente: $("#dVis").checked })).then(trasCambio),
+  () => {
+    const accion = datosAccionSeguimiento($("#dlgBody"));
+    if (!accion) return;
+    return tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: id, nota: $("#dNota").value, ...accion, instanciasIds: leerInstanciasSeg("dInstancias"), visibleCliente: $("#dVis").checked })).then(trasCambio);
+  },
   { textoBoton: "Registrar" });
 }
 
@@ -3015,7 +3068,10 @@ document.addEventListener("click", e => {
     if (guardar.disabled || !nota) return;
     const actividadId = $("#segAct")?.value || "";
     const cumpleActividad = rolApp() !== "CLIENTE" && !!$("#segAct")?.selectedOptions[0]?.dataset.cumplible && $("#segCumple").checked;
-    const datos = { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: $("#segReq").value, nota,
+    const accion = datosAccionSeguimiento($("#segNuevo"));
+    if (!accion) return;
+    if (cumpleActividad && accion.requiereCumplimiento) { aviso("Registra la acción por separado del cierre de la actividad.", "bad"); return; }
+    const datos = { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: $("#segReq").value, nota, ...accion,
       instanciasIds: leerInstanciasSeg("segInstancias"), actividadId, cumpleActividad,
       ...(S.det.seguimientoPorInstancias ? { alcancePorInstancias: true } : { visibleCliente: $("#segVis").checked }) };
     guardar.dataset.guardando = "true";
@@ -3031,6 +3087,17 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const control = e.target;
+  if (control.matches("[data-seg-requiere], [data-seg-fijar]")) {
+    const campos = control.closest("[data-seg-accion]");
+    const requiere = campos.querySelector("[data-seg-requiere]").checked;
+    const fijar = campos.querySelector("[data-seg-fijar]");
+    const fecha = campos.querySelector("[data-seg-compromiso]");
+    if (!requiere) fijar.checked = false;
+    campos.querySelector("[data-seg-plazo]").hidden = !requiere;
+    campos.querySelector("[data-seg-fecha]").hidden = !fijar.checked;
+    fecha.required = fijar.checked;
+    if (!fijar.checked) fecha.value = "";
+  }
   const { tablaVista, tablaFila, tablaTodas } = control.dataset;
   if (tablaVista) {
     TABLAS[tablaVista].vista = control.value;
@@ -3119,4 +3186,3 @@ if ("serviceWorker" in navigator) {
 }
 
 iniciar().finally(() => window.dispatchEvent(new Event("gestion:ready")));
-

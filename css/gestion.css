@@ -1,4 +1,4 @@
-/* SCaD Gestión · App · v0.16.3 */
+/* SCaD Gestión · App · v0.16.4 */
 :root{
   --ink:#15253d;--muted:#64748b;--line:#e2e8f0;--bg:#f5f7fb;--card:#fff;
   --blue:#2478d2;--cyan:#1fb6d6;--violet:#7654c6;
@@ -919,4 +919,29 @@ main.inicio .bien-hoy{margin:0 -12px}
   .inicio-resumen-grupo:first-child>header{border-radius:8px 8px 0 0}
   .inicio-resumen-grupo:nth-child(2)>header{border-radius:0}
   .inicio-resumen-datos .kpi{min-height:48px}
+}
+
+/* v0.16.4 · Separación blanca en cabeceras y consulta en el inicio. */
+.inicio-resumen-grupo+ .inicio-resumen-grupo>header{position:relative}
+.inicio-resumen-grupo+ .inicio-resumen-grupo>header::before{content:"";position:absolute;top:0;bottom:0;left:-2px;width:2px;background:#fff;pointer-events:none}
+.inicio-resumen-menu .kpi[aria-pressed="true"]{background:#edf5ff;box-shadow:inset 0 -3px 0 var(--blue)}
+.inicio-resumen-menu .kpi-estatus button[aria-pressed="true"]{background:#edf5ff;font-weight:700}
+.inicio-resumen-menu .kpi-filtro.filtro-activo>summary{background:#ffffff30;border-color:white}
+.inicio-consulta{min-width:0;margin:10px 0 12px}
+.inicio-consulta .hero h1{font-size:18px}
+.bien-resumen>.inicio-cerrar{position:absolute;top:4px;left:12px;height:21px;white-space:nowrap;font-size:11px;padding:3px 7px;color:var(--blue);border-color:#a9bfd5;border-radius:5px}
+.inicio-consulta .proyectos-exportar{flex-wrap:wrap}
+main.inicio.inicio-con-consulta .bien-resumen> :is(.bien-avisos,.bien-sub,.bien-hoy,p.muted){display:none}
+main.inicio.inicio-con-consulta .inicio-resumen-menu{background-color:white}
+@media(min-width:851px){
+  main.inicio.inicio-con-consulta .bien-resumen{position:sticky;top:var(--inicio-top,86px);z-index:9;box-shadow:0 3px 9px #15253d09}
+}
+@media(max-width:850px){
+  .inicio-resumen-grupo:last-child>header::before{display:none}
+  .inicio-resumen-grupo:last-child{border-top-color:white}
+}
+@media(max-width:540px){
+  .inicio-resumen-grupo+ .inicio-resumen-grupo>header::before{display:none}
+  .inicio-resumen-grupo+ .inicio-resumen-grupo{border-top-color:white}
+  .inicio-consulta .hero h1{font-size:16px}
 }

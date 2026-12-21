@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.2
+// SCaD Gestión · App · v0.16.3
+// v0.16.3: separadores visuales entre bloques del resumen inicial.
 // v0.16.2: inicio por bloques PROYECTOS / REQUERIMIENTOS / SEGUIMIENTOS, alertas de proyectos en proceso.
 // v0.16.1: inicio a todo el ancho y tarjetas de indicadores compactas.
 // Consulta general REQ/SEG, restricción explícita e hilos de seguimiento; documentos restringidos.
@@ -62,7 +63,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.2";
+export const VERSION = "GESTION_APP v0.16.3";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {

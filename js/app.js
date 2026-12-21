@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.4
+// SCaD Gestión · App · v0.16.5
+// v0.16.5: el ámbito de PROYECTOS gobierna los indicadores y consultas de REQ y SEG en el inicio.
 // v0.16.4: consultas del resumen inicial en la misma pantalla, menú persistente y retorno al resumen.
 // v0.16.3: separadores visuales entre bloques del resumen inicial.
 // v0.16.2: inicio por bloques PROYECTOS / REQUERIMIENTOS / SEGUIMIENTOS, alertas de proyectos en proceso.
@@ -64,7 +65,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.4";
+export const VERSION = "GESTION_APP v0.16.5";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -96,6 +97,7 @@ const tamano = b => b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1,
 const S = { indMin: false, segQ: "", segBandera: "", segInst:"", segCols: ["bandera", "fecha", "autor", "ref", "instancias", "estado", "hilo", "nota"], ctx: null, modo: null, proyectos: [], estatus: "TODOS", resumen: "proyectos", q: "", tipo: "", det: null, tab: "checklist", filtroReq: "TODOS", reqQ: "", reqF: { estado: "", inst: "", cat: "", venc: "", bandera: "" }, reqCols: ["folio", "bandera", "etiqueta", "instancia", "categoria", "compromiso", "estado", "semaforo"], reqSel: null };
 
 let consultaInicio = null;
+let ambitoInicio = "EN_PROCESO", contextoAmbitoInicio = "", revisionResumenInicio = 0;
 
 const ins = id => (S.ctx?.instancias || []).find(i => i.id === id) || null;
 const insEtq = id => { const i = ins(id); return i ? (i.siglas || i.nombre) : ""; };
@@ -167,7 +169,7 @@ function pintarModo() {
 async function cambiarModo(m) {
   cerrarMenu();
   if (m === S.modo) return;
-  restablecerConsultaInicio();
+  restablecerAmbitoInicio();
   S.modo = m;
   try { localStorage.setItem(claveModo(), m); } catch (_) { /* sin almacenamiento */ }
   Object.assign(S, { estatus: "TODOS", resumen: "proyectos", q: "", tipo: "", det: null });
@@ -356,7 +358,7 @@ async function tarea(fn, { mensajeOk = "", mensajeCarga = "Procesando solicitud�
 
 // ── Pantallas de acceso ──────────────────────────────────────
 function pantalla(tipo, mensaje = "") {
-  restablecerConsultaInicio();
+  restablecerAmbitoInicio();
   document.querySelector("main")?.classList.remove("inicio");
   ocultarAvisoModo();
   delete document.body.dataset.modo;
@@ -626,6 +628,11 @@ window.addEventListener("hashchange", () => { if (S.ctx) ruta(); });
 
 // ── Bienvenida (usuario) ─────────────────────────────────────
 function pintarBienvenida() {
+  const contexto = claveConsultaSeg();
+  if (contextoAmbitoInicio !== contexto) {
+    restablecerAmbitoInicio();
+    contextoAmbitoInicio = contexto;
+  }
   document.querySelector("main")?.classList.add("inicio");
   const u = usr(), n = nombreMostrar();
   const rol = { DIRECCION: "Dirección", OPERACION: "Operación", INSTANCIA: "Instancia" }[S.modo] || "";
@@ -636,6 +643,8 @@ function pintarBienvenida() {
     eoNombre: S.ctx.eo?.nombreMostrar || S.ctx.eo?.nombre || "",
     rolEtiqueta: esAdm() ? "Administrador" + (rol ? " · " + rol : "") : rol
   }) + `<section id="inicioConsulta" class="inicio-consulta" aria-label="Consulta del resumen" hidden></section>`;
+  const fechaInicio = $(".bien-resumen .bien-fecha");
+  if (fechaInicio) $(".inicio-ambito-fila").append(fechaInicio);
   cargarResumenInicioSeg();
   pintarConsultaInicio();
 }
@@ -654,12 +663,30 @@ function coincide(p) {
   return q.split(/\s+/).every(w => txt.includes(w));
 }
 
+// El ámbito se limita siempre a la cartera autorizada de la vista actual.
+const proyectosAmbitoInicio = (ambito = ambitoInicio) => S.proyectos.filter(p => ambito === "TODOS" || claveEstatus(p) === ambito);
+const etiquetaAmbitoInicio = ambito => ambito === "TODOS" ? "Todos" : ESTATUS[ambito] || "Sin asignar";
+const textoAmbitoInicio = (ambito = ambitoInicio) => {
+  const n = proyectosAmbitoInicio(ambito).length;
+  return `${n} proyecto${n === 1 ? "" : "s"} · ${etiquetaAmbitoInicio(ambito)}`;
+};
+const sumaReqInicio = (proyectos, clave) => proyectos.reduce((n, p) => n + Number(p.checklist?.[clave] || 0), 0);
+function actualizarAmbitoInicio() {
+  const etiqueta = $("[data-inicio-ambito]");
+  if (etiqueta) etiqueta.textContent = textoAmbitoInicio();
+  const proyectos = proyectosAmbitoInicio();
+  for (const b of document.querySelectorAll(".inicio-resumen-menu [data-inicio-req]")) {
+    const total = sumaReqInicio(proyectos, b.dataset.inicioReq);
+    b.querySelector("b").textContent = total;
+    b.setAttribute("aria-label", `${b.querySelector("span").textContent}: ${total} · ${textoAmbitoInicio()}`);
+  }
+}
 function resumenProyectos(desdeInicio = false) {
   const P = S.proyectos;
-  const suma = k => P.reduce((n, p) => n + (p.checklist?.[k] || 0), 0);
+  const suma = k => sumaReqInicio(desdeInicio ? proyectosAmbitoInicio() : P, k);
   const indicadores = [
     ["proyectos", "Proyectos", P.length, ""],
-    ["enProceso", "Proyectos en proceso", P.filter(p => p.estatus === "EN_PROCESO").length, ""],
+    ["enProceso", "Proyectos en proceso", P.filter(p => claveEstatus(p) === "EN_PROCESO").length, ""],
     ["entregados", "Requerimientos por revisar", suma("entregados"), "warn"],
     ["vencidos", "Requerimientos vencidos", suma("vencidos"), "bad"],
     ["porVencer", `Requerimientos que vencen en ${S.ctx.reglas?.diasRiesgo || 3} días`, suma("porVencer"), "amber"]
@@ -703,31 +730,33 @@ function prioridadesSeguimiento(s, hoy = fechaSeguimiento(new Date().toISOString
 function resumenInicioHTML(indicadores, filtro) {
   const dias = S.ctx.reglas?.diasRiesgo || 3;
   const etiquetas = ["Total", "En proceso", "Por revisar", "Vencidos", `Vencen en ${dias} días`];
-  const kpi = ([clave, etiqueta, total, clase], i) => `<button type="button" class="kpi ${clase}" ${clave === "enProceso" ? 'data-proestatus="EN_PROCESO"' : `data-resumen="${clave}"`} aria-label="${esc(etiqueta)}: ${total}" aria-pressed="false" aria-controls="inicioConsulta"><b>${total}</b><span>${etiquetas[i]}</span></button>`;
+  const kpi = ([clave, etiqueta, total, clase], i) => `<button type="button" class="kpi ${clase}" ${clave === "enProceso" ? 'data-proestatus="EN_PROCESO"' : `data-resumen="${clave}"`} ${i >= 2 ? `data-inicio-req="${clave}"` : ""} aria-label="${esc(etiqueta)}: ${total}" aria-pressed="false" aria-controls="inicioConsulta"><b>${total}</b><span>${etiquetas[i]}</span></button>`;
   const seg = PRIORIDADES_SEG.map(([clave, etiqueta, clase]) => `<button type="button" class="kpi ${clase}" data-seg-prioridad-inicio="${clave}" aria-pressed="false" aria-controls="inicioConsulta" disabled title="${clave === "atencion" ? "Bandera Atención sin cumplimiento confirmado" : clave === "criticos" ? "Bandera Dificultad sin cumplimiento confirmado" : `Acciones pendientes con compromiso desde hoy hasta ${diasRiesgoSeg()} días`}"><b data-inicio-seg-total="${clave}">…</b><span>${etiqueta}</span></button>`).join("");
-  return `${botonCerrarInicio()}<div class="inicio-resumen-menu" aria-label="Resumen operativo">
+  return `<div class="inicio-ambito-fila"><span class="inicio-ambito" role="status">Ámbito: <strong data-inicio-ambito>${esc(textoAmbitoInicio())}</strong></span>${botonCerrarInicio()}</div><div class="inicio-resumen-menu" aria-label="Resumen operativo">
     <section class="inicio-resumen-grupo" aria-labelledby="inicio-pry-titulo"><header><h3 id="inicio-pry-titulo">PROYECTOS</h3>${filtro}</header><div class="inicio-resumen-datos">${indicadores.slice(0,2).map(kpi).join("")}</div></section>
     <section class="inicio-resumen-grupo" aria-labelledby="inicio-req-titulo"><header><h3 id="inicio-req-titulo">REQUERIMIENTOS</h3></header><div class="inicio-resumen-datos">${indicadores.slice(2).map((v,i)=>kpi(v,i+2)).join("")}</div></section>
-    <section class="inicio-resumen-grupo" aria-labelledby="inicio-seg-titulo" data-inicio-seg><header><h3 id="inicio-seg-titulo">SEGUIMIENTOS <small>· Proyectos en proceso</small></h3></header><div class="inicio-resumen-datos" aria-busy="true">${seg}</div></section>
+    <section class="inicio-resumen-grupo" aria-labelledby="inicio-seg-titulo" data-inicio-seg><header><h3 id="inicio-seg-titulo">SEGUIMIENTOS</h3></header><div class="inicio-resumen-datos" aria-busy="true">${seg}</div></section>
   </div><div class="inicio-seg-estado muted xs" data-inicio-seg-estado role="status" hidden>No se pudieron consultar los seguimientos. <button type="button" class="btn ghost xs" data-inicio-seg-reintentar>Reintentar</button></div>`;
 }
 async function cargarResumenInicioSeg() {
   const grupo = $("[data-inicio-seg]");
   if (!grupo || !S.ctx || !hasToken()) return;
   const estado = $("[data-inicio-seg-estado]"), datos = grupo.querySelector(".inicio-resumen-datos");
-  const clave = claveConsultaSeg(), vista = S.modo;
-  const vigente = () => grupo.isConnected && location.hash === "#/inicio" && hasToken() && clave === claveConsultaSeg();
+  const clave = claveConsultaSeg(), vista = S.modo, ambito = ambitoInicio, revision = ++revisionResumenInicio;
+  const proyectos = proyectosAmbitoInicio(ambito).map(p => p.id), ids = new Set(proyectos);
+  const vigente = () => grupo.isConnected && location.hash === "#/inicio" && hasToken() && clave === claveConsultaSeg() && ambito === ambitoInicio && revision === revisionResumenInicio;
   const botones = [...grupo.querySelectorAll("[data-seg-prioridad-inicio]")];
   estado.hidden = true;
   datos.setAttribute("aria-busy", "true");
   for (const b of botones) { b.disabled = true; b.querySelector("b").textContent = "…"; }
   try {
-    const filas = await consultarSeguimientos({ consultar: api, vista, vigente, preparar: filasReporteSeguimientos, filtros: { estatus: "EN_PROCESO" } });
+    // Una lista vacía no debe llegar al servidor: allí significa todos los proyectos.
+    const filas = proyectos.length ? await consultarSeguimientos({ consultar: api, vista, vigente, preparar: filasReporteSeguimientos, filtros: { estatus: ambito === "TODOS" ? "" : ambito, proyectos } }) : [];
     if (!vigente()) return;
     const totales = { atencion: 0, criticos: 0, porVencer: 0 };
     const vistos = new Set();
     for (const r of filas) {
-      if (r.estatusId !== "EN_PROCESO" || vistos.has(r.id)) continue;
+      if (!ids.has(r.proyectoId) || (ambito !== "TODOS" && r.estatusId !== ambito) || vistos.has(r.id)) continue;
       vistos.add(r.id);
       for (const prioridad of r.prioridades) if (Object.hasOwn(totales, prioridad)) totales[prioridad]++;
     }
@@ -745,8 +774,8 @@ const botonCerrarInicio = () => '<button type="button" class="btn xs inicio-cerr
 function criterioInicio(boton) {
   const d = boton.dataset;
   if (d.segPrioridadInicio && PRIORIDADES_SEG.some(([id]) => id === d.segPrioridadInicio)) return { tipo: "seguimientos", campo: "prioridad", valor: d.segPrioridadInicio };
-  if (d.proestatus && d.proestatus !== "TODOS") return { tipo: "proyectos", campo: "estatus", valor: d.proestatus };
-  if (d.resumen || d.proestatus === "TODOS") return { tipo: "proyectos", campo: "resumen", valor: d.resumen || "proyectos" };
+  if (d.proestatus || d.resumen === "proyectos") return { tipo: "proyectos", campo: "ambito", valor: d.proestatus || "TODOS" };
+  if (d.resumen) return { tipo: "proyectos", campo: "resumen", valor: d.resumen };
   return null;
 }
 function mismoCriterioInicio(a, b) {
@@ -759,14 +788,21 @@ function restablecerConsultaInicio() {
   TABLAS.pro.ids.clear();
   TABLAS.pro.vista = "";
 }
+function restablecerAmbitoInicio() {
+  restablecerConsultaInicio();
+  ambitoInicio = "EN_PROCESO";
+  contextoAmbitoInicio = "";
+  revisionResumenInicio++;
+}
 function marcarConsultaInicio() {
   const menu = $(".inicio-resumen-menu");
   if (!menu) return;
   for (const b of menu.querySelectorAll("button[data-resumen],button[data-proestatus],button[data-seg-prioridad-inicio]")) {
-    b.setAttribute("aria-pressed", String(mismoCriterioInicio(consultaInicio, criterioInicio(b))));
+    const criterio = criterioInicio(b);
+    b.setAttribute("aria-pressed", String(criterio?.campo === "ambito" ? ambitoInicio === criterio.valor : mismoCriterioInicio(consultaInicio, criterio)));
   }
   const filtro = menu.querySelector(".kpi-filtro");
-  if (filtro) filtro.classList.toggle("filtro-activo", consultaInicio?.campo === "estatus");
+  if (filtro) filtro.classList.toggle("filtro-activo", ambitoInicio !== "TODOS" && ambitoInicio !== "EN_PROCESO");
 }
 function medirBarraInicio() {
   const main = $("main.inicio");
@@ -785,7 +821,10 @@ function pintarConsultaInicio() {
   marcarConsultaInicio();
   if (!activo) { cont.replaceChildren(); return; }
   medirBarraInicio();
-  if (consultaInicio.tipo === "proyectos") pintarLista();
+  if (consultaInicio.tipo === "proyectos") {
+    S.estatus = ambitoInicio;
+    pintarLista();
+  }
   else pintarReporteSeguimientos({ destino: cont, prioridadInicio: consultaInicio.valor });
 }
 function abrirConsultaInicio(boton) {
@@ -794,10 +833,15 @@ function abrirConsultaInicio(boton) {
   const filtro = boton.closest(".kpi-filtro");
   if (filtro) { filtro.open = false; filtro.querySelector("summary")?.focus({ preventScroll: true }); }
   if (mismoCriterioInicio(consultaInicio, criterio)) { cerrarConsultaInicio(); return; }
+  if (criterio.campo === "ambito" && ambitoInicio !== criterio.valor) {
+    ambitoInicio = criterio.valor;
+    actualizarAmbitoInicio();
+    cargarResumenInicioSeg();
+  }
   consultaInicio = { ...criterio, contexto: claveConsultaSeg() };
   S.det = null;
   Object.assign(S, {
-    estatus: criterio.campo === "estatus" ? criterio.valor : "TODOS",
+    estatus: ambitoInicio,
     resumen: criterio.campo === "resumen" ? criterio.valor : "proyectos", q: "", tipo: ""
   });
   TABLAS.pro.ids.clear();
@@ -806,7 +850,7 @@ function abrirConsultaInicio(boton) {
 }
 function cerrarConsultaInicio() {
   const menu = $(".inicio-resumen-menu");
-  const seleccionado = menu && [...menu.querySelectorAll("button[aria-pressed=true]")].find(b => !b.closest(".kpi-filtro")) || menu?.querySelector(".kpi-filtro summary");
+  const seleccionado = menu && [...menu.querySelectorAll("button[aria-pressed=true]")].find(b => !b.closest(".kpi-filtro") && mismoCriterioInicio(consultaInicio, criterioInicio(b))) || menu?.querySelector(".kpi-filtro summary");
   restablecerConsultaInicio();
   pintarConsultaInicio();
   seleccionado?.focus({ preventScroll: true });
@@ -894,9 +938,9 @@ function pintarLista() {
     ${integrado ? "" : bloqueHoy()}
     <div class="buscar">
       ${P.length ? `<div class="rt-search pro-buscar"><input type="search" id="fBuscar" placeholder="Buscar folio, nombre, instancia${S.modo === "DIRECCION" ? ", responsable" : ""}…" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search" aria-label="Buscar proyectos"><button type="button" class="rt-clear" data-pro-limpiar aria-label="Limpiar búsqueda" ${S.q ? "" : "hidden"}>×</button></div>
-      <select id="fEstatus" aria-label="Estatus del proyecto">
+      ${integrado ? "" : `<select id="fEstatus" aria-label="Estatus del proyecto">
         ${filtros.map(([k, t]) => `<option value="${esc(k)}" ${S.estatus === k ? "selected" : ""}>${esc(t)}</option>`).join("")}
-      </select>
+      </select>`}
       ${tipos.length > 1 ? `<select id="fTipo" aria-label="Tipo de proyecto"><option value="">Todos los tipos</option>${tipos.map(t => `<option value="${esc(t.clave)}" ${S.tipo === t.clave ? "selected" : ""}>${esc(t.etiqueta)}</option>`).join("")}</select>` : ""}` : ""}
     </div>
     <nav class="tabs tabs-azules" aria-label="Vista de proyectos">
@@ -951,7 +995,7 @@ async function exportarHitosApp(tipo, boton) {
   const proyectos = proyectosExportables(proyectosVisibles());
   if (!proyectos.length) { aviso('No hay proyectos para exportar.', 'bad'); return; }
   const vista = S.modo, clave = claveReporteHitos();
-  const opciones = { base: `Hitos_GESTION_${vista}_${hoyYmd()}`, entidad: S.ctx?.eo?.nombre || S.ctx?.enteOperador?.nombre || '', autor: nombreMostrar(), vista: MODOS[vista].t, alcance: `${proyectos.length} proyectos · ${S.q.trim() ? `Búsqueda: ${S.q.trim()} · ` : ''}${TABLAS.pro.ids.size ? 'Selección y filtros actuales' : 'Filtros actuales'}`, cargarPdf: cargarJsPdfApp, descargar: (blob, nombre) => { if (clave !== claveReporteHitos()) throw new ConsultaHitosCancelada(); descargarArchivo(blob, nombre); } };
+  const opciones = { base: `Hitos_GESTION_${vista}_${hoyYmd()}`, entidad: S.ctx?.eo?.nombre || S.ctx?.enteOperador?.nombre || '', autor: nombreMostrar(), vista: MODOS[vista].t, alcance: `${proyectos.length} proyectos · ${esInicio() ? `Ámbito: ${etiquetaAmbitoInicio(ambitoInicio)} · ` : ""}${S.q.trim() ? `Búsqueda: ${S.q.trim()} · ` : ''}${TABLAS.pro.ids.size ? 'Selección y filtros actuales' : 'Filtros actuales'}`, cargarPdf: cargarJsPdfApp, descargar: (blob, nombre) => { if (clave !== claveReporteHitos()) throw new ConsultaHitosCancelada(); descargarArchivo(blob, nombre); } };
   if (boton) boton.disabled = true;
   try {
     await tarea(async () => {
@@ -1475,7 +1519,7 @@ async function exportarProyectos(tipo, boton) {
   const entidad = S.ctx?.eo?.nombre || S.ctx?.enteOperador?.nombre || "";
   const columnas = columnasPro();
   const matriz = { headers: ["No.", ...columnas.map(c => c.t)], rows: proyectos.map((p, i) => [i + 1, ...columnas.map(c => valorPro(c, p))]) };
-  const alcance = [`${proyectos.length} proyectos`, S.estatus !== "TODOS" && (ESTATUS[S.estatus] || "Sin asignar"),
+  const alcance = [`${proyectos.length} proyectos`, esInicio() ? `Ámbito: ${etiquetaAmbitoInicio(ambitoInicio)}` : S.estatus !== "TODOS" && (ESTATUS[S.estatus] || "Sin asignar"),
     S.tipo && (tipoPry(S.tipo) || S.tipo), S.q.trim() && `Búsqueda: ${S.q.trim()}`,
     { entregados: "Por revisar", vencidos: "Vencidos", porVencer: "Por vencer" }[S.resumen],
     TABLAS.pro.vista ? VISTAS_SELECCION[TABLAS.pro.vista] : TABLAS.pro.ids.size ? "Renglones seleccionados" : ""
@@ -2011,6 +2055,10 @@ function pintarReporteSeguimientos({ destino = $("#view"), prioridadInicio = "" 
   const tipo = "reporteSeg";
   const contextoVista = claveConsultaSeg(), vista = S.modo;
   const integrado = destino.id === "inicioConsulta";
+  const ambitoReporte = integrado ? ambitoInicio : "";
+  const carteraReporte = integrado ? proyectosAmbitoInicio(ambitoReporte) : S.proyectos;
+  const idsAmbito = new Set(carteraReporte.map(p => p.id));
+  const estatusInicio = ambitoReporte === "TODOS" ? "" : ambitoReporte;
   if (REP_SEG?.clave !== contextoVista) REP_SEG = null;
   // Las consultas rápidas no alteran la consulta independiente del módulo Seguimientos.
   const cache = integrado ? null : REP_SEG;
@@ -2095,14 +2143,17 @@ function pintarReporteSeguimientos({ destino = $("#view"), prioridadInicio = "" 
   const textoProgreso = indicador.querySelector("[data-seg-reporte-progreso]");
   const paginas = panel.querySelector("[data-seg-reporte-paginas]");
   const exportar = [...panel.querySelectorAll("[data-seg-reporte-exportar]")];
-  const vigente = () => panel.isConnected && location.hash === (integrado ? "#/inicio" : "#/seguimientos") && (!integrado || consultaInicio?.tipo === "seguimientos") && hasToken() && contextoVista === claveConsultaSeg();
+  const vigente = () => panel.isConnected && location.hash === (integrado ? "#/inicio" : "#/seguimientos") && (!integrado || (consultaInicio?.tipo === "seguimientos" && ambitoInicio === ambitoReporte)) && hasToken() && contextoVista === claveConsultaSeg();
   const consultar = (f, { proyectos } = {}) => {
-    const ids = proyectos ? [...proyectos].filter(id => !f.proyectos.length || f.proyectos.includes(id)) : f.proyectos;
-    if (proyectos && !ids.length) return Promise.resolve([]);
-    return consultarSeguimientos({ consultar: api, vista, vigente, preparar: filasReporteSeguimientos, filtros: { ...f, proyectos: ids } });
+    const ids = integrado
+      ? [...idsAmbito].filter(id => (!f.proyectos.length || f.proyectos.includes(id)) && (!proyectos || proyectos.has(id)))
+      : proyectos ? [...proyectos].filter(id => !f.proyectos.length || f.proyectos.includes(id)) : f.proyectos;
+    if ((integrado || proyectos) && !ids.length) return Promise.resolve([]);
+    return consultarSeguimientos({ consultar: api, vista, vigente, preparar: filasReporteSeguimientos, filtros: { ...f, proyectos: ids } })
+      .then(filas => integrado ? filas.filter(r => idsAmbito.has(r.proyectoId) && (!estatusInicio || r.estatusId === estatusInicio)) : filas);
   };
   let registros = cache?.registros || [], aplicados = cache?.aplicados || null, cargando = false, exportando = false, pagina = cache?.pagina || 0;
-  const restaurar = prioridadInicio ? { estatus: "EN_PROCESO", prioridad: prioridadInicio } : (cache?.filtros || aplicados);
+  const restaurar = prioridadInicio ? { estatus: estatusInicio, prioridad: prioridadInicio } : (cache?.filtros || aplicados);
   let avisoCache = cache?.aviso || "";
 
   const filtrosDesplegables = new Map([...form.querySelectorAll("[data-filtro-seg]")].map(
@@ -2115,7 +2166,7 @@ function pintarReporteSeguimientos({ destino = $("#view"), prioridadInicio = "" 
       multiples[clave] = datos.getAll(campo).sort();
       datos.delete(campo);
     }
-    return { ...Object.fromEntries(datos), ...multiples, ...(integrado ? { estatus: "EN_PROCESO", prioridad: prioridadInicio } : {}) };
+    return { ...Object.fromEntries(datos), ...multiples, ...(integrado ? { estatus: estatusInicio, prioridad: prioridadInicio } : {}) };
   };
   const periodoValido = f => !f.desde || !f.hasta || f.desde <= f.hasta;
   const valor = (c, r) => valorSeguimiento(r, c.id);
@@ -2137,6 +2188,7 @@ function pintarReporteSeguimientos({ destino = $("#view"), prioridadInicio = "" 
     botonConsultar.disabled = cargando || exportando || !periodoValido(f);
     botonConsultar.textContent = pendientes ? "Consultar" : "Actualizar";
     const criterios = [...form.querySelectorAll("select")].filter(el => el.value).map(el => el.dataset.etiqueta + ": " + [...el.selectedOptions].map(o => o.text).join(", "));
+    if (integrado && !estatusInicio) criterios.unshift("Estatus del proyecto: Todos");
     if (f.desde || f.hasta) criterios.push([f.desde || "Inicio", f.hasta || "Hoy"].join(" – "));
     panel.querySelector("[data-seg-alcance]").textContent = (criterios.length ? "Consulta filtrada · " + criterios.join(" · ") : "Consulta completa · Todos los registros autorizados") + (aplicados && pendientes ? " · Cambios sin consultar" : "");
     form.hidden = consultaPlegada;
@@ -2183,7 +2235,7 @@ function pintarReporteSeguimientos({ destino = $("#view"), prioridadInicio = "" 
 
   function llenarFiltros() {
     const opciones = {
-      proyecto: S.proyectos.map(p => [p.id, [p.folio, p.nombre].filter(Boolean).join(" · "), p.folio, p.folio ? p.nombre : ""]),
+      proyecto: carteraReporte.map(p => [p.id, [p.folio, p.nombre].filter(Boolean).join(" · "), p.folio, p.folio ? p.nombre : ""]),
       estatus: [...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]],
       bandera: Object.entries(SEG_BANDERAS).map(([id, b]) => [id, b.nombre]),
       prioridad: PRIORIDADES_SEG.map(([id, etiqueta]) => [id, etiqueta]),
@@ -2191,7 +2243,7 @@ function pintarReporteSeguimientos({ destino = $("#view"), prioridadInicio = "" 
         ...registros.flatMap(r => r.instancias.map(i => [i.id, i.nombre])),
         ...instanciasActivas().filter(i => i.id && etiquetaIns(i)).map(i => [i.id, etiquetaIns(i), i.siglas, i.siglas ? i.nombre : ""])
       ],
-      responsable: S.proyectos.map(p => [responsableReporteId(p), responsable(p) || "Sin asignar"])
+      responsable: carteraReporte.map(p => [responsableReporteId(p), responsable(p) || "Sin asignar"])
     };
     for (const [campo, pares] of Object.entries(opciones)) {
       const select = form.elements[campo];
@@ -2343,7 +2395,7 @@ function pintarReporteSeguimientos({ destino = $("#view"), prioridadInicio = "" 
     const busqueda = form.elements.q.value;
     queueMicrotask(() => {
       form.elements.q.value = busqueda;
-      if (integrado) { form.elements.estatus.value = "EN_PROCESO"; form.elements.prioridad.value = prioridadInicio; }
+      if (integrado) { form.elements.estatus.value = estatusInicio; form.elements.prioridad.value = prioridadInicio; }
       for (const sincronizar of filtrosDesplegables.values()) sincronizar();
       pintar();
     });
@@ -2359,6 +2411,7 @@ function pintarReporteSeguimientos({ destino = $("#view"), prioridadInicio = "" 
         const codigos = opciones.slice(0, 8).map(o => o.dataset.codigo || o.text);
         return `${el.dataset.etiqueta} · ${codigos.join(", ")}${opciones.length > 8 ? ` y ${opciones.length - 8} más` : ""}`;
       });
+    if (integrado && !estatusInicio) criterios.unshift("Estatus del proyecto · Todos");
     const cols = columnasVisibles();
     const permitidas = filasExportables(filasConsulta(cols));
     const orden = new Map(permitidas.map((r, i) => [r.id, i]));
@@ -3414,10 +3467,6 @@ document.addEventListener("change", e => {
   if (e.target.id === "aTodo") { $("#aHoraIni").disabled = $("#aHoraFin").disabled = e.target.checked; }
   if (e.target.id === "fEstatus") {
     S.estatus = e.target.value;
-    if (esInicio() && consultaInicio?.tipo === "proyectos" && S.resumen === "proyectos") {
-      Object.assign(consultaInicio, S.estatus === "TODOS" ? { campo: "resumen", valor: "proyectos" } : { campo: "estatus", valor: S.estatus });
-      marcarConsultaInicio();
-    }
     pintarTarjetas();
   }
   if (e.target.id === "fTipo") { S.tipo = e.target.value; pintarTarjetas(); }

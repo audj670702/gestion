@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.1
+// SCaD Gestión · App · v0.16.2
+// v0.16.2: inicio por bloques PROYECTOS / REQUERIMIENTOS / SEGUIMIENTOS, alertas de proyectos en proceso.
 // v0.16.1: inicio a todo el ancho y tarjetas de indicadores compactas.
 // Consulta general REQ/SEG, restricción explícita e hilos de seguimiento; documentos restringidos.
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
@@ -39,7 +40,7 @@
 // Dirección e Instancia son de consulta. El estatus se actualiza en el panel.
 import { captureTokenFromHash, hasToken, startLogin, logout } from "./auth.js";
 import { contexto, api, sys, subirADrive, ApiError } from "./api.js?v=0.11.0";
-import { bienvenidaVisitante, bienvenidaUsuario, detallePlan } from "./bienvenida.js?v=0.15.41";
+import { bienvenidaVisitante, bienvenidaUsuario, detallePlan } from "./bienvenida.js?v=0.16.2";
 import { prepararDocumento } from "./documentos.js?v=0.11.0";
 import { documentoLegal } from "./legal.js";
 import {
@@ -59,9 +60,9 @@ import { generarReporteProyectos, generarExcelTabla } from "./reporteProyectos.j
 import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitidos, prepararReporteHitos, generarReporteHitos, ConsultaHitosCancelada } from "./reporteHitos.js?v=0.15.16";
 
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
-  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.0";
+  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.1";
+export const VERSION = "GESTION_APP v0.16.2";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -627,6 +628,7 @@ function pintarBienvenida() {
     eoNombre: S.ctx.eo?.nombreMostrar || S.ctx.eo?.nombre || "",
     rolEtiqueta: esAdm() ? "Administrador" + (rol ? " · " + rol : "") : rol
   });
+  cargarResumenInicioSeg();
 }
 
 // ── Lista de proyectos (según la vista) ──────────────────────
@@ -657,12 +659,75 @@ function resumenProyectos(desdeInicio = false) {
     <summary aria-label="Filtrar proyectos por estatus" title="Filtrar proyectos por estatus"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg></summary>
     <div class="kpi-estatus" role="group" aria-label="Estatus de proyectos">${[["TODOS", "Todos"], ...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]].map(([valor, etiqueta]) => `<button type="button" data-proestatus="${esc(valor)}" data-estatus="${esc(valor)}">${esc(etiqueta)}</button>`).join("")}</div>
   </details>` : "";
+  if (desdeInicio) return resumenInicioHTML(indicadores, filtro);
   return `<div class="kpis${desdeInicio ? " con-filtro" : ""}" role="group" aria-label="Resumen de proyectos y requerimientos">
     ${indicadores.map(([clave, etiqueta, total, clase]) => `<button type="button" class="kpi ${clase}" ${clave === "enProceso" ? 'data-proestatus="EN_PROCESO"' : `data-resumen="${clave}"`}
       ${desdeInicio ? "" : `aria-pressed="${clave === "enProceso" ? S.estatus === "EN_PROCESO" && S.resumen === "proyectos" : S.resumen === clave && (clave !== "proyectos" || S.estatus === "TODOS")}" aria-controls="cards"`}><b>${total}</b><span>${etiqueta}</span></button>`).join("")}
     ${filtro}
   </div>`;
 
+}
+
+// Los totales de SEG se obtienen con el mismo alcance autorizado que el reporte general.
+const PRIORIDADES_SEG = [
+  ["atencion", "Requieren atención", "warn"],
+  ["criticos", "Críticos", "bad"],
+  ["porVencer", "Próximo a vencer", "amber"]
+];
+const diasRiesgoSeg = () => {
+  const n = Number(S.ctx?.reglas?.diasRiesgo);
+  return Number.isSafeInteger(n) && n > 0 && n <= 365 ? n : 3;
+};
+function prioridadesSeguimiento(s, hoy = fechaSeguimiento(new Date().toISOString()).dia, dias = diasRiesgoSeg()) {
+  if (s.fechaCumplimiento || s.tipo === "ACTIVIDAD_CUMPLIDA") return [];
+  const claves = [];
+  const bandera = banderaSeg(s);
+  if (bandera === "ATENCION") claves.push("atencion");
+  if (bandera === "DIFICULTAD") claves.push("criticos");
+  const plazo = s.fechaCompromisoSeguimiento;
+  if (s.requiereCumplimiento === true && /^\d{4}-\d{2}-\d{2}$/.test(plazo || "")) {
+    const fin = new Date(Date.parse(hoy + "T00:00:00Z") + dias * 86400000).toISOString().slice(0, 10);
+    if (plazo >= hoy && plazo <= fin) claves.push("porVencer");
+  }
+  return claves;
+}
+function resumenInicioHTML(indicadores, filtro) {
+  const dias = S.ctx.reglas?.diasRiesgo || 3;
+  const etiquetas = ["Total", "En proceso", "Por revisar", "Vencidos", `Vencen en ${dias} días`];
+  const kpi = ([clave, etiqueta, total, clase], i) => `<button type="button" class="kpi ${clase}" ${clave === "enProceso" ? 'data-proestatus="EN_PROCESO"' : `data-resumen="${clave}"`} aria-label="${esc(etiqueta)}: ${total}"><b>${total}</b><span>${etiquetas[i]}</span></button>`;
+  const seg = PRIORIDADES_SEG.map(([clave, etiqueta, clase]) => `<button type="button" class="kpi ${clase}" data-seg-prioridad-inicio="${clave}" disabled title="${clave === "atencion" ? "Bandera Atención sin cumplimiento confirmado" : clave === "criticos" ? "Bandera Dificultad sin cumplimiento confirmado" : `Acciones pendientes con compromiso desde hoy hasta ${diasRiesgoSeg()} días`}"><b data-inicio-seg-total="${clave}">…</b><span>${etiqueta}</span></button>`).join("");
+  return `<div class="inicio-resumen-menu" aria-label="Resumen operativo">
+    <section class="inicio-resumen-grupo" aria-labelledby="inicio-pry-titulo"><header><h3 id="inicio-pry-titulo">PROYECTOS</h3>${filtro}</header><div class="inicio-resumen-datos">${indicadores.slice(0,2).map(kpi).join("")}</div></section>
+    <section class="inicio-resumen-grupo" aria-labelledby="inicio-req-titulo"><header><h3 id="inicio-req-titulo">REQUERIMIENTOS</h3></header><div class="inicio-resumen-datos">${indicadores.slice(2).map((v,i)=>kpi(v,i+2)).join("")}</div></section>
+    <section class="inicio-resumen-grupo" aria-labelledby="inicio-seg-titulo" data-inicio-seg><header><h3 id="inicio-seg-titulo">SEGUIMIENTOS <small>· Proyectos en proceso</small></h3></header><div class="inicio-resumen-datos" aria-busy="true">${seg}</div></section>
+  </div><div class="inicio-seg-estado muted xs" data-inicio-seg-estado role="status" hidden>No se pudieron consultar los seguimientos. <button type="button" class="btn ghost xs" data-inicio-seg-reintentar>Reintentar</button></div>`;
+}
+async function cargarResumenInicioSeg() {
+  const grupo = $("[data-inicio-seg]");
+  if (!grupo || !S.ctx || !hasToken()) return;
+  const estado = $("[data-inicio-seg-estado]"), datos = grupo.querySelector(".inicio-resumen-datos");
+  const clave = claveConsultaSeg(), vista = S.modo;
+  const vigente = () => grupo.isConnected && location.hash === "#/inicio" && hasToken() && clave === claveConsultaSeg();
+  const botones = [...grupo.querySelectorAll("[data-seg-prioridad-inicio]")];
+  estado.hidden = true;
+  datos.setAttribute("aria-busy", "true");
+  for (const b of botones) { b.disabled = true; b.querySelector("b").textContent = "…"; }
+  try {
+    const filas = await consultarSeguimientos({ consultar: api, vista, vigente, preparar: filasReporteSeguimientos, filtros: { estatus: "EN_PROCESO" } });
+    if (!vigente()) return;
+    const totales = { atencion: 0, criticos: 0, porVencer: 0 };
+    const vistos = new Set();
+    for (const r of filas) {
+      if (r.estatusId !== "EN_PROCESO" || vistos.has(r.id)) continue;
+      vistos.add(r.id);
+      for (const prioridad of r.prioridades) if (Object.hasOwn(totales, prioridad)) totales[prioridad]++;
+    }
+    for (const b of botones) { b.querySelector("b").textContent = totales[b.dataset.segPrioridadInicio]; b.disabled = false; }
+  } catch (error) {
+    if (!vigente()) return;
+    for (const b of botones) b.querySelector("b").textContent = "—";
+    estado.hidden = false;
+  } finally { if (vigente()) datos.setAttribute("aria-busy", "false"); }
 }
 
 const COLS_PRO = [
@@ -1683,6 +1748,7 @@ function filasReporteSeguimientos(detalle, resumen) {
       id: JSON.stringify([p.id, s.id]),
       ...fechaSeguimiento(s.fechaRegistro),
       cumplimiento: estadoSeguimiento(s),
+      prioridades: prioridadesSeguimiento(s),
       segId:s.id,tieneHilo:s.tieneHilo===true,hilo:s.tieneHilo?"Sí":"",
       proyectoId: p.id, proyecto: [p.folio, p.nombre].filter(Boolean).join(" · "),
       estatusId: claveEstatus(p), estatus: etiquetaEstatus(p),
@@ -1818,6 +1884,7 @@ const FILAS_PAGINA_SEGUIMIENTO = 50;
 
 // Consulta en memoria, aislada por sesión, organización y modo de vista.
 let REP_SEG = null;
+let prioridadDesdeInicio = "";
 const claveConsultaSeg = () => JSON.stringify([claveReporteHitos(), usr().usrId || "", rolApp(), [...(usr().roles || [])].sort()]);
 const ordenConsultaSeg = (a,b) => b.instante - a.instante || b.dia.localeCompare(a.dia) || a.proyecto.localeCompare(b.proyecto, "es", { numeric: true });
 function actualizarFilasConsultaSeg(proyectoId, filas) {
@@ -1847,6 +1914,9 @@ function pintarReporteSeguimientos() {
   const tipo = "reporteSeg";
   const contextoVista = claveConsultaSeg(), vista = S.modo;
   if (REP_SEG?.clave !== contextoVista) REP_SEG = null;
+  const prioridadInicio = prioridadDesdeInicio;
+  prioridadDesdeInicio = "";
+  if (prioridadInicio && REP_SEG) Object.assign(REP_SEG, { registros: [], aplicados: null, filtros: null, pagina: 0, seleccion: [], vistaTabla: "", consultaPlegada: false, aviso: "" });
   const tabla = TABLAS[tipo] = { ids: new Set(REP_SEG?.seleccion || []), vista: REP_SEG?.vistaTabla || "", columna: REP_SEG?.columna || "", sentido: REP_SEG?.sentido || 1 };
   const columnas = COLUMNAS_SEGUIMIENTO.map(([id, t]) => ({
     id, t, orden: id === "fecha" ? r => r.instante : undefined
@@ -1862,7 +1932,7 @@ function pintarReporteSeguimientos() {
       <button type="button" class="reporte-seg-cabecera" data-seg-plegar aria-controls="segConsultaForm" aria-expanded="true"><span><strong>Consulta de registros</strong><small data-seg-alcance></small></span><span data-seg-chevron aria-hidden="true">⌃</span></button>
     <form id="segConsultaForm" class="reporte-seg-filtros">
       ${[["proyecto", "Proyecto", "Todos", "proyectos"], ["estatus", "Estatus del proyecto", "Todos"],
-        ["bandera", "Bandera", "Todas"], ["instancia", "Instancia vinculada", "Todas", "instancias"],
+        ["bandera", "Bandera", "Todas"], ["prioridad", "Prioridad operativa", "Todas"], ["instancia", "Instancia vinculada", "Todas", "instancias"],
         ["responsable", "Responsable del proyecto", "Todos", "responsables"]].map(([id, etiqueta, opcion, plural]) =>
           `<div class="f reporte-seg-filtro">
             <span id="reporteSegFiltro-${id}">${etiqueta}</span>
@@ -1935,7 +2005,7 @@ function pintarReporteSeguimientos() {
     return consultarSeguimientos({ consultar: api, vista, vigente, preparar: filasReporteSeguimientos, filtros: { ...f, proyectos: ids } });
   };
   let registros = REP_SEG?.registros || [], aplicados = REP_SEG?.aplicados || null, cargando = false, exportando = false, pagina = REP_SEG?.pagina || 0;
-  const restaurar = REP_SEG?.filtros || aplicados;
+  const restaurar = prioridadInicio ? { estatus: "EN_PROCESO", prioridad: prioridadInicio } : (REP_SEG?.filtros || aplicados);
   let avisoCache = REP_SEG?.aviso || "";
 
   const filtrosDesplegables = new Map([...form.querySelectorAll("[data-filtro-seg]")].map(
@@ -2018,6 +2088,7 @@ function pintarReporteSeguimientos() {
       proyecto: S.proyectos.map(p => [p.id, [p.folio, p.nombre].filter(Boolean).join(" · "), p.folio, p.folio ? p.nombre : ""]),
       estatus: [...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]],
       bandera: Object.entries(SEG_BANDERAS).map(([id, b]) => [id, b.nombre]),
+      prioridad: PRIORIDADES_SEG.map(([id, etiqueta]) => [id, etiqueta]),
       instancia: [
         ...registros.flatMap(r => r.instancias.map(i => [i.id, i.nombre])),
         ...instanciasActivas().filter(i => i.id && etiquetaIns(i)).map(i => [i.id, etiquetaIns(i), i.siglas, i.siglas ? i.nombre : ""])
@@ -2225,7 +2296,7 @@ function pintarReporteSeguimientos() {
   });
   llenarFiltros();
   if (restaurar) {
-    for (const campo of ["q", "desde", "hasta", "estatus", "bandera"]) form.elements[campo].value = restaurar[campo] || "";
+    for (const campo of ["q", "desde", "hasta", "estatus", "bandera", "prioridad"]) form.elements[campo].value = restaurar[campo] || "";
     for (const [campo, clave] of [["proyecto", "proyectos"], ["instancia", "instancias"], ["responsable", "responsables"]]) {
       const ids = new Set(restaurar[clave] || []);
       for (const opcion of form.elements[campo].options) opcion.selected = ids.has(opcion.value);
@@ -2233,6 +2304,7 @@ function pintarReporteSeguimientos() {
     for (const sincronizar of filtrosDesplegables.values()) sincronizar();
   }
   pintar();
+  if (prioridadInicio) cargar();
 }
 
 function selectorCategoriaSeg() {
@@ -3077,6 +3149,12 @@ document.addEventListener("click", e => {
   if (!t || !t.closest("#accountMenu, #account, #navOptions")) cerrarMenu();
   if (!t) return;
   const d = t.dataset;
+  if (d.inicioSegReintentar !== undefined) { cargarResumenInicioSeg(); return; }
+  if (d.segPrioridadInicio && PRIORIDADES_SEG.some(([id]) => id === d.segPrioridadInicio)) {
+    prioridadDesdeInicio = d.segPrioridadInicio;
+    location.hash = "#/seguimientos";
+    return;
+  }
   if (t.id === "btnLogin" || t.id === "btnLoginTop") { startLogin(); return; }
   if (d.plan) { dialogo(detallePlan(d.plan), null, { textoCerrar: "Cerrar" }); return; }
   if (t.id === "btnRetry") { iniciar(); return; }

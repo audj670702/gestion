@@ -1,4 +1,4 @@
-/* SCaD Gestión · App · v0.16.1 */
+/* SCaD Gestión · App · v0.16.2 */
 :root{
   --ink:#15253d;--muted:#64748b;--line:#e2e8f0;--bg:#f5f7fb;--card:#fff;
   --blue:#2478d2;--cyan:#1fb6d6;--violet:#7654c6;
@@ -880,24 +880,43 @@ body[data-modo] .topbar{background:linear-gradient(90deg,var(--vista-inicio,var(
 .seg-nota-abrir{text-align:left;border:0;background:none;color:inherit;padding:0;cursor:pointer;font:inherit}
 .seg-nota-abrir:hover{text-decoration:underline}.seg-consulta{font-size:.85rem}
 
-/* v0.16.1 · Inicio: ancho útil completo y resumen compacto (sólo bienvenida). */
+/* v0.16.2 · Inicio: barra de resumen segmentada, a todo el ancho. */
 main.inicio{max-width:none;padding:12px clamp(10px,1.5vw,24px)}
 main.inicio .bien-resumen{padding:10px 12px;margin-bottom:8px}
 main.inicio .bien-fecha{position:static;display:block;text-align:right;margin:0 0 6px;line-height:1.2}
-main.inicio .kpis.con-filtro{grid-template-columns:repeat(5,minmax(0,1fr)) 36px;gap:6px;margin-top:0;align-items:stretch}
-main.inicio .kpi{display:flex;align-items:center;justify-content:center;gap:8px;text-align:left;min-width:0;min-height:54px;padding:7px 9px;border-radius:8px;line-height:1.2}
-main.inicio .kpi b{flex:none;font-size:21px;line-height:1.05;font-variant-numeric:tabular-nums}
-main.inicio .kpi span{display:block;min-width:0;font-size:11px;line-height:1.2;overflow-wrap:anywhere}
-main.inicio .kpi-filtro{width:auto;align-self:stretch;justify-self:stretch}
-main.inicio .kpi-filtro>summary{min-height:44px;border-radius:8px}
+.inicio-resumen-menu{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) minmax(0,3fr);border:1px solid var(--line);border-radius:9px;background:linear-gradient(90deg,#1764aa,var(--blue)) top/100% 34px no-repeat}
+.inicio-resumen-grupo{min-width:0}
+.inicio-resumen-grupo+ .inicio-resumen-grupo{border-left:1px solid var(--line)}
+.inicio-resumen-grupo>header{height:34px;padding:0 9px;display:flex;align-items:center;justify-content:space-between;gap:4px;color:white}
+.inicio-resumen-grupo>header h3{font-size:12px;font-weight:700;letter-spacing:.03em;line-height:1.15;min-width:0}
+.inicio-resumen-grupo>header h3 small{font-size:10px;font-weight:500;letter-spacing:0;white-space:nowrap}
+.inicio-resumen-datos{display:flex;align-items:stretch;justify-content:center;padding:4px 0}
+.inicio-resumen-datos .kpi{display:flex;flex:1 1 0;min-width:0;align-items:center;justify-content:center;flex-direction:column;gap:3px;text-align:center;min-height:56px;padding:4px 5px;border:0;border-radius:0;line-height:1.15;background:transparent}
+.inicio-resumen-datos .kpi+ .kpi{border-left:1px solid var(--line)}
+.inicio-resumen-datos .kpi b{font-size:21px;line-height:1.05;font-variant-numeric:tabular-nums}
+.inicio-resumen-datos .kpi span{display:block;font-size:11px;line-height:1.15;overflow-wrap:anywhere}
+.inicio-resumen-datos .kpi:disabled{cursor:default;opacity:.7}
+.inicio-resumen-datos .kpi:disabled:hover{background:transparent}
+.inicio-resumen-menu .kpi-filtro{width:auto;flex:none;align-self:center}
+.inicio-resumen-menu .kpi-filtro>summary{width:29px;height:28px;min-height:0;color:white;border-color:#ffffff65;background:transparent;border-radius:6px}
+.inicio-resumen-menu .kpi-filtro[open]>summary{background:#ffffff30;border-color:white}
+.inicio-resumen-menu .kpi-estatus{right:0;left:auto;z-index:21}
+.inicio-seg-estado{margin:4px 0 0;text-align:right}
 main.inicio .bien-avisos{margin-top:7px}
 main.inicio .bien-sub{margin:10px 0 4px}
 main.inicio .bien-resumen>p.muted{margin:4px 0 6px;font-size:13px;line-height:1.4}
 main.inicio .bien-hoy{margin:0 -12px}
-@media(max-width:760px){
-  main.inicio .kpis.con-filtro{grid-template-columns:repeat(3,minmax(0,1fr))}
-  main.inicio .kpi-filtro{width:44px;justify-self:end}
+@media(max-width:850px){
+  .inicio-resumen-menu{grid-template-columns:minmax(0,2fr) minmax(0,3fr);background:none;overflow:visible}
+  .inicio-resumen-grupo>header{background:linear-gradient(90deg,#1764aa,var(--blue))}
+  .inicio-resumen-grupo:first-child>header{border-top-left-radius:8px}
+  .inicio-resumen-grupo:nth-child(2)>header{border-top-right-radius:8px}
+  .inicio-resumen-grupo:last-child{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}
 }
-@media(max-width:480px){
-  main.inicio .kpis.con-filtro{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:540px){
+  .inicio-resumen-menu{grid-template-columns:minmax(0,1fr)}
+  .inicio-resumen-grupo+ .inicio-resumen-grupo{border-left:0;border-top:1px solid var(--line)}
+  .inicio-resumen-grupo:first-child>header{border-radius:8px 8px 0 0}
+  .inicio-resumen-grupo:nth-child(2)>header{border-radius:0}
+  .inicio-resumen-datos .kpi{min-height:48px}
 }

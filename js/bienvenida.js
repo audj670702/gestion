@@ -1,4 +1,4 @@
-// SCaD Gestión · Bienvenida · v0.6.0
+// SCaD Gestión · Bienvenida · v0.6.1
 // Pantalla de bienvenida. Usa sólo datos ya cargados por app.js (contexto y proyectos de la vista):
 // no hace consultas nuevas. Visitante: presentación y planes. Usuario: resumen del día según el rol.
 import { deHoy, cumplida, sinCumplir, titulo, hora, tipoDe, origenDe, colorDe, idDe } from "./programacion.js";
@@ -84,12 +84,9 @@ export function detallePlan(id) {
 // ctx: contexto ya cargado. modo: vista activa. proyectos: lista de la vista activa.
 // identidad: { nombre, email, foto, iniciales }. Proyectos y Programación ya están en la barra inferior: no se repiten aquí.
 export function bienvenidaUsuario({ ctx, modo, proyectos, esAdm, identidad, eoNombre, rolEtiqueta, resumenProyectos }) {
-  const activos = (proyectos || []).filter(p => p.fase !== "CERRADO");
-  const suma = k => activos.reduce((n, p) => n + (p.checklist?.[k] || 0), 0);
   const hoy = deHoy(ctx);
   const pendientesHoy = hoy.filter(a => !cumplida(a) && !sinCumplir(a));
   const vencidasHoy = hoy.filter(a => sinCumplir(a));
-  const mostrarChecklist = modo !== "INSTANCIA";
   const fotoStyle = identidad.foto ? ` style="background-image:url('${esc(identidad.foto).replace(/'/g, "%27")}')"` : "";
 
   const actividades = hoy.length
@@ -104,8 +101,6 @@ export function bienvenidaUsuario({ ctx, modo, proyectos, esAdm, identidad, eoNo
 
   const avisos = [
     vencidasHoy.length ? `<span class="chip bad">${vencidasHoy.length} actividad${vencidasHoy.length > 1 ? "es" : ""} sin cumplir</span>` : "",
-    mostrarChecklist && suma("vencidos") ? `<span class="chip bad">${suma("vencidos")} documentos vencidos</span>` : "",
-    mostrarChecklist && suma("entregados") ? `<span class="chip warn">${suma("entregados")} por revisar</span>` : "",
     pendientesHoy.length && !vencidasHoy.length ? `<span class="chip info">${pendientesHoy.length} pendiente${pendientesHoy.length > 1 ? "s" : ""} de hoy</span>` : ""
   ].filter(Boolean).join("");
 

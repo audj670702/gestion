@@ -14,7 +14,7 @@ export const verificarConsultaSeguimientos = vigente => {
 export async function consultarSeguimientos({ consultar, vista, vigente, preparar, filtros = {} }) {
   const comprobar = () => verificarConsultaSeguimientos(vigente);
   comprobar();
-  const { q, ...criterios } = filtros;
+  const { q, prioridad, ...criterios } = filtros;
   const resultado = await consultar('SEG_REPORTE', { vista, filtros: criterios });
   comprobar();
   if (!Array.isArray(resultado?.grupos)) throw new Error('No se pudo verificar el alcance de seguimientos.');
@@ -30,7 +30,7 @@ export async function consultarSeguimientos({ consultar, vista, vigente, prepara
     for (const fila of preparar(grupo, grupo.proyecto)) filas.push(fila);
   }
   comprobar();
-  return filas.sort((a, b) => b.instante - a.instante || b.dia.localeCompare(a.dia) || a.proyecto.localeCompare(b.proyecto, 'es', { numeric: true }));
+  return filas.filter(r => !prioridad || r.prioridades?.includes(prioridad)).sort((a, b) => b.instante - a.instante || b.dia.localeCompare(a.dia) || a.proyecto.localeCompare(b.proyecto, 'es', { numeric: true }));
 }
 
 export function fechaSeguimiento(valor) {
@@ -51,6 +51,7 @@ export function filtrarSeguimientos(filas, f) {
   return filas.filter(r => (!proyectos.size || proyectos.has(r.proyectoId))
     && (!f.estatus || f.estatus === r.estatusId)
     && (!f.bandera || f.bandera === r.banderaId)
+    && (!f.prioridad || r.prioridades?.includes(f.prioridad))
     && (!instancias.size || r.instancias.some(i => instancias.has(String(i.id))))
     && (!responsables.size || responsables.has(String(r.responsableId)))
     && (!terminos.length || (() => {

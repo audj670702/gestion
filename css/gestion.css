@@ -952,3 +952,17 @@ main.inicio.inicio-con-consulta .inicio-resumen-menu{background-color:white}
 .inicio-ambito strong{font-weight:700}
 main.inicio .inicio-ambito-fila .bien-fecha{margin:0 0 0 auto;line-height:1.2}
 @media(max-width:540px){main.inicio .inicio-ambito-fila .bien-fecha{font-size:10px}}
+
+/* v0.16.6 · Filtro maestro de estatus con multiselección. */
+.inicio-resumen-menu .kpi-estatus{width:194px;max-width:calc(100vw - 28px);gap:3px;padding:6px}
+.kpi-opciones-ambito{display:grid;gap:2px;max-height:min(245px,44dvh);overflow-y:auto;overscroll-behavior:contain}
+.kpi-opcion-ambito{display:flex;align-items:center;gap:8px;min-height:31px;padding:5px 8px;border-radius:5px;color:var(--ink);font-size:13px;line-height:1.2;cursor:pointer}
+.kpi-opcion-ambito:hover,.kpi-opcion-ambito:focus-within{background:#edf5ff}
+.kpi-opcion-ambito:has(input:checked){background:#edf5ff}
+.kpi-opcion-ambito input{flex:none;width:15px;height:15px;margin:0;accent-color:var(--blue)}
+.kpi-opcion-ambito i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--estatus-color)}
+.kpi-opcion-todos{font-weight:650;border-bottom:1px solid var(--line);border-radius:5px 5px 0 0}
+.inicio-resumen-menu .kpi-estatus .kpi-aplicar-ambito{background:var(--blue);color:white;text-align:center;font-weight:600;margin-top:3px;padding:7px 10px}
+.inicio-resumen-menu .kpi-estatus .kpi-aplicar-ambito:enabled:hover{background:#1764aa}
+.inicio-resumen-menu .kpi-estatus .kpi-aplicar-ambito:disabled{cursor:default}
+.inicio-ambito{max-width:100%;overflow-wrap:anywhere}

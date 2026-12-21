@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.3
+// SCaD Gestión · App · v0.16.4
+// v0.16.4: consultas del resumen inicial en la misma pantalla, menú persistente y retorno al resumen.
 // v0.16.3: separadores visuales entre bloques del resumen inicial.
 // v0.16.2: inicio por bloques PROYECTOS / REQUERIMIENTOS / SEGUIMIENTOS, alertas de proyectos en proceso.
 // v0.16.1: inicio a todo el ancho y tarjetas de indicadores compactas.
@@ -63,7 +64,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.3";
+export const VERSION = "GESTION_APP v0.16.4";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -93,6 +94,8 @@ const pesos = v => (v === null || v === undefined) ? "—" : "$" + Number(v).toL
 const tamano = b => b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
 
 const S = { indMin: false, segQ: "", segBandera: "", segInst:"", segCols: ["bandera", "fecha", "autor", "ref", "instancias", "estado", "hilo", "nota"], ctx: null, modo: null, proyectos: [], estatus: "TODOS", resumen: "proyectos", q: "", tipo: "", det: null, tab: "checklist", filtroReq: "TODOS", reqQ: "", reqF: { estado: "", inst: "", cat: "", venc: "", bandera: "" }, reqCols: ["folio", "bandera", "etiqueta", "instancia", "categoria", "compromiso", "estado", "semaforo"], reqSel: null };
+
+let consultaInicio = null;
 
 const ins = id => (S.ctx?.instancias || []).find(i => i.id === id) || null;
 const insEtq = id => { const i = ins(id); return i ? (i.siglas || i.nombre) : ""; };
@@ -164,6 +167,7 @@ function pintarModo() {
 async function cambiarModo(m) {
   cerrarMenu();
   if (m === S.modo) return;
+  restablecerConsultaInicio();
   S.modo = m;
   try { localStorage.setItem(claveModo(), m); } catch (_) { /* sin almacenamiento */ }
   Object.assign(S, { estatus: "TODOS", resumen: "proyectos", q: "", tipo: "", det: null });
@@ -352,6 +356,7 @@ async function tarea(fn, { mensajeOk = "", mensajeCarga = "Procesando solicitud�
 
 // ── Pantallas de acceso ──────────────────────────────────────
 function pantalla(tipo, mensaje = "") {
+  restablecerConsultaInicio();
   document.querySelector("main")?.classList.remove("inicio");
   ocultarAvisoModo();
   delete document.body.dataset.modo;
@@ -418,6 +423,8 @@ async function cargarLista() {
 function ruta() {
   document.querySelector("main")?.classList.remove("inicio");
   const h = location.hash || "";
+  document.querySelector("main")?.classList.remove("inicio-con-consulta");
+  if (h !== "#/inicio" && !/^#\/p\//.test(h)) restablecerConsultaInicio();
   const reporte = h === "#/seguimientos";
   document.querySelector("main")?.classList.toggle("ancho", reporte || /^#\/p\//.test(h));
   const prg = /^#\/programacion(?:\/([^/]+))?/.exec(h);
@@ -628,8 +635,9 @@ function pintarBienvenida() {
     identidad: { nombre: n === "Usuario" ? "" : n, email: u.email || S.ctx.email || "", foto, iniciales: iniciales(n) },
     eoNombre: S.ctx.eo?.nombreMostrar || S.ctx.eo?.nombre || "",
     rolEtiqueta: esAdm() ? "Administrador" + (rol ? " · " + rol : "") : rol
-  });
+  }) + `<section id="inicioConsulta" class="inicio-consulta" aria-label="Consulta del resumen" hidden></section>`;
   cargarResumenInicioSeg();
+  pintarConsultaInicio();
 }
 
 // ── Lista de proyectos (según la vista) ──────────────────────
@@ -658,7 +666,7 @@ function resumenProyectos(desdeInicio = false) {
   ];
   const filtro = desdeInicio ? `<details class="kpi-filtro">
     <summary aria-label="Filtrar proyectos por estatus" title="Filtrar proyectos por estatus"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg></summary>
-    <div class="kpi-estatus" role="group" aria-label="Estatus de proyectos">${[["TODOS", "Todos"], ...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]].map(([valor, etiqueta]) => `<button type="button" data-proestatus="${esc(valor)}" data-estatus="${esc(valor)}">${esc(etiqueta)}</button>`).join("")}</div>
+    <div class="kpi-estatus" role="group" aria-label="Estatus de proyectos">${[["TODOS", "Todos"], ...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]].map(([valor, etiqueta]) => `<button type="button" data-proestatus="${esc(valor)}" data-estatus="${esc(valor)}" aria-pressed="false" aria-controls="inicioConsulta">${esc(etiqueta)}</button>`).join("")}</div>
   </details>` : "";
   if (desdeInicio) return resumenInicioHTML(indicadores, filtro);
   return `<div class="kpis${desdeInicio ? " con-filtro" : ""}" role="group" aria-label="Resumen de proyectos y requerimientos">
@@ -695,9 +703,9 @@ function prioridadesSeguimiento(s, hoy = fechaSeguimiento(new Date().toISOString
 function resumenInicioHTML(indicadores, filtro) {
   const dias = S.ctx.reglas?.diasRiesgo || 3;
   const etiquetas = ["Total", "En proceso", "Por revisar", "Vencidos", `Vencen en ${dias} días`];
-  const kpi = ([clave, etiqueta, total, clase], i) => `<button type="button" class="kpi ${clase}" ${clave === "enProceso" ? 'data-proestatus="EN_PROCESO"' : `data-resumen="${clave}"`} aria-label="${esc(etiqueta)}: ${total}"><b>${total}</b><span>${etiquetas[i]}</span></button>`;
-  const seg = PRIORIDADES_SEG.map(([clave, etiqueta, clase]) => `<button type="button" class="kpi ${clase}" data-seg-prioridad-inicio="${clave}" disabled title="${clave === "atencion" ? "Bandera Atención sin cumplimiento confirmado" : clave === "criticos" ? "Bandera Dificultad sin cumplimiento confirmado" : `Acciones pendientes con compromiso desde hoy hasta ${diasRiesgoSeg()} días`}"><b data-inicio-seg-total="${clave}">…</b><span>${etiqueta}</span></button>`).join("");
-  return `<div class="inicio-resumen-menu" aria-label="Resumen operativo">
+  const kpi = ([clave, etiqueta, total, clase], i) => `<button type="button" class="kpi ${clase}" ${clave === "enProceso" ? 'data-proestatus="EN_PROCESO"' : `data-resumen="${clave}"`} aria-label="${esc(etiqueta)}: ${total}" aria-pressed="false" aria-controls="inicioConsulta"><b>${total}</b><span>${etiquetas[i]}</span></button>`;
+  const seg = PRIORIDADES_SEG.map(([clave, etiqueta, clase]) => `<button type="button" class="kpi ${clase}" data-seg-prioridad-inicio="${clave}" aria-pressed="false" aria-controls="inicioConsulta" disabled title="${clave === "atencion" ? "Bandera Atención sin cumplimiento confirmado" : clave === "criticos" ? "Bandera Dificultad sin cumplimiento confirmado" : `Acciones pendientes con compromiso desde hoy hasta ${diasRiesgoSeg()} días`}"><b data-inicio-seg-total="${clave}">…</b><span>${etiqueta}</span></button>`).join("");
+  return `${botonCerrarInicio()}<div class="inicio-resumen-menu" aria-label="Resumen operativo">
     <section class="inicio-resumen-grupo" aria-labelledby="inicio-pry-titulo"><header><h3 id="inicio-pry-titulo">PROYECTOS</h3>${filtro}</header><div class="inicio-resumen-datos">${indicadores.slice(0,2).map(kpi).join("")}</div></section>
     <section class="inicio-resumen-grupo" aria-labelledby="inicio-req-titulo"><header><h3 id="inicio-req-titulo">REQUERIMIENTOS</h3></header><div class="inicio-resumen-datos">${indicadores.slice(2).map((v,i)=>kpi(v,i+2)).join("")}</div></section>
     <section class="inicio-resumen-grupo" aria-labelledby="inicio-seg-titulo" data-inicio-seg><header><h3 id="inicio-seg-titulo">SEGUIMIENTOS <small>· Proyectos en proceso</small></h3></header><div class="inicio-resumen-datos" aria-busy="true">${seg}</div></section>
@@ -729,6 +737,88 @@ async function cargarResumenInicioSeg() {
     for (const b of botones) b.querySelector("b").textContent = "—";
     estado.hidden = false;
   } finally { if (vigente()) datos.setAttribute("aria-busy", "false"); }
+}
+
+// El resumen permanece montado. Sólo se reemplaza el área de resultados.
+const esInicio = () => location.hash === "#/inicio";
+const botonCerrarInicio = () => '<button type="button" class="btn xs inicio-cerrar" data-inicio-cerrar hidden>× Cerrar consulta</button>';
+function criterioInicio(boton) {
+  const d = boton.dataset;
+  if (d.segPrioridadInicio && PRIORIDADES_SEG.some(([id]) => id === d.segPrioridadInicio)) return { tipo: "seguimientos", campo: "prioridad", valor: d.segPrioridadInicio };
+  if (d.proestatus && d.proestatus !== "TODOS") return { tipo: "proyectos", campo: "estatus", valor: d.proestatus };
+  if (d.resumen || d.proestatus === "TODOS") return { tipo: "proyectos", campo: "resumen", valor: d.resumen || "proyectos" };
+  return null;
+}
+function mismoCriterioInicio(a, b) {
+  return !!a && !!b && a.tipo === b.tipo && a.campo === b.campo && a.valor === b.valor;
+}
+function restablecerConsultaInicio() {
+  if (!consultaInicio) return;
+  consultaInicio = null;
+  Object.assign(S, { estatus: "TODOS", resumen: "proyectos", q: "", tipo: "" });
+  TABLAS.pro.ids.clear();
+  TABLAS.pro.vista = "";
+}
+function marcarConsultaInicio() {
+  const menu = $(".inicio-resumen-menu");
+  if (!menu) return;
+  for (const b of menu.querySelectorAll("button[data-resumen],button[data-proestatus],button[data-seg-prioridad-inicio]")) {
+    b.setAttribute("aria-pressed", String(mismoCriterioInicio(consultaInicio, criterioInicio(b))));
+  }
+  const filtro = menu.querySelector(".kpi-filtro");
+  if (filtro) filtro.classList.toggle("filtro-activo", consultaInicio?.campo === "estatus");
+}
+function medirBarraInicio() {
+  const main = $("main.inicio");
+  if (main) main.style.setProperty("--inicio-top", Math.ceil($(".topbar")?.getBoundingClientRect().height || 86) + "px");
+}
+window.addEventListener("resize", medirBarraInicio);
+function pintarConsultaInicio() {
+  const cont = $("#inicioConsulta");
+  if (!cont || !esInicio()) return;
+  if (consultaInicio && consultaInicio.contexto !== claveConsultaSeg()) restablecerConsultaInicio();
+  const activo = !!consultaInicio;
+  cont.hidden = !activo;
+  const cerrar = $("[data-inicio-cerrar]");
+  if (cerrar) cerrar.hidden = !activo;
+  $("main")?.classList.toggle("inicio-con-consulta", activo);
+  marcarConsultaInicio();
+  if (!activo) { cont.replaceChildren(); return; }
+  medirBarraInicio();
+  if (consultaInicio.tipo === "proyectos") pintarLista();
+  else pintarReporteSeguimientos({ destino: cont, prioridadInicio: consultaInicio.valor });
+}
+function abrirConsultaInicio(boton) {
+  const criterio = criterioInicio(boton);
+  if (!esInicio() || !criterio || boton.disabled) return;
+  const filtro = boton.closest(".kpi-filtro");
+  if (filtro) { filtro.open = false; filtro.querySelector("summary")?.focus({ preventScroll: true }); }
+  if (mismoCriterioInicio(consultaInicio, criterio)) { cerrarConsultaInicio(); return; }
+  consultaInicio = { ...criterio, contexto: claveConsultaSeg() };
+  S.det = null;
+  Object.assign(S, {
+    estatus: criterio.campo === "estatus" ? criterio.valor : "TODOS",
+    resumen: criterio.campo === "resumen" ? criterio.valor : "proyectos", q: "", tipo: ""
+  });
+  TABLAS.pro.ids.clear();
+  TABLAS.pro.vista = "";
+  pintarConsultaInicio();
+}
+function cerrarConsultaInicio() {
+  const menu = $(".inicio-resumen-menu");
+  const seleccionado = menu && [...menu.querySelectorAll("button[aria-pressed=true]")].find(b => !b.closest(".kpi-filtro")) || menu?.querySelector(".kpi-filtro summary");
+  restablecerConsultaInicio();
+  pintarConsultaInicio();
+  seleccionado?.focus({ preventScroll: true });
+  // El cierre restituye la posición del resumen, incluso después de desplazarse por la consulta.
+  menu?.scrollIntoView({ block: "nearest", behavior: "auto" });
+}
+function tituloConsultaProInicio() {
+  if (S.resumen === "entregados") return "Proyectos con requerimientos por revisar";
+  if (S.resumen === "vencidos") return "Proyectos con requerimientos vencidos";
+  if (S.resumen === "porVencer") return `Proyectos con requerimientos que vencen en ${S.ctx.reglas?.diasRiesgo || 3} días`;
+  if (S.estatus !== "TODOS") return `Proyectos · ${ESTATUS[S.estatus] || "Sin asignar"}`;
+  return MODOS[S.modo].lista;
 }
 
 const COLS_PRO = [
@@ -786,18 +876,22 @@ function actualizarAlcancePro(lista = proyectosVisibles()) {
 }
 
 function pintarLista() {
-  document.querySelector("main")?.classList.remove("inicio");
-  document.querySelector("main")?.classList.toggle("ancho", configuracionPro.modo !== "tarjetas");
+  const integrado = esInicio() && consultaInicio?.tipo === "proyectos" && !!$("#inicioConsulta");
+  if (esInicio() && !integrado) { pintarBienvenida(); return; }
+  if (!integrado) {
+    document.querySelector("main")?.classList.remove("inicio");
+    document.querySelector("main")?.classList.toggle("ancho", configuracionPro.modo !== "tarjetas");
+  }
   const P = S.proyectos, M = MODOS[S.modo];
   const filtros = [["TODOS", "Todos"], ...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]];
   const tipos = S.ctx.catalogos?.tiposProyecto || [];
-  $("#view").innerHTML = `
+  (integrado ? $("#inicioConsulta") : $("#view")).innerHTML = `
     <section class="hero">
-      <div class="row wrap"><h1 style="margin-right:auto">${M.lista}</h1><div class="proyectos-exportar" role="group" aria-label="Exportar proyectos de la consulta">${botonesExportar("data-proexp")}</div></div>
-      ${M.sub ? `<p class="muted">${M.sub}</p>` : ""}
-      ${resumenProyectos()}
+      <div class="row wrap"><h1 style="margin-right:auto" ${integrado ? "data-inicio-titulo-pro" : ""}>${esc(integrado ? tituloConsultaProInicio() : M.lista)}</h1><div class="proyectos-exportar" role="group" aria-label="Exportar proyectos de la consulta">${botonesExportar("data-proexp")}</div></div>
+      ${M.sub && !integrado ? `<p class="muted">${M.sub}</p>` : ""}
+      ${integrado ? "" : resumenProyectos()}
     </section>
-    ${bloqueHoy()}
+    ${integrado ? "" : bloqueHoy()}
     <div class="buscar">
       ${P.length ? `<div class="rt-search pro-buscar"><input type="search" id="fBuscar" placeholder="Buscar folio, nombre, instancia${S.modo === "DIRECCION" ? ", responsable" : ""}…" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search" aria-label="Buscar proyectos"><button type="button" class="rt-clear" data-pro-limpiar aria-label="Limpiar búsqueda" ${S.q ? "" : "hidden"}>×</button></div>
       <select id="fEstatus" aria-label="Estatus del proyecto">
@@ -879,6 +973,9 @@ function bloqueHoy() {
 }
 
 function pintarTarjetas() {
+  if (!$("#proTabla")) return;
+  const titulo = $("[data-inicio-titulo-pro]");
+  if (titulo) titulo.textContent = tituloConsultaProInicio();
   const lista = proyectosVisibles();
   $("#conteo").textContent = `${lista.length} proyecto${lista.length === 1 ? "" : "s"}`;
   repintarTabla("pro", () => lista.length ? (configuracionPro.modo === "hitos" ? tablaReporteHitos(lista) : configuracionPro.modo === "tabla" ? tablaProyectos(lista) : lista.map(tarjetaProyecto).join(""))
@@ -936,7 +1033,7 @@ function pintarProyecto() {
   const tabs = [["checklist", `Checklist${p.checklist?.entregados ? ` <span class="badge">${p.checklist.entregados}</span>` : ""}`], ["seguimiento", "Seguimiento"], ["agenda", `Agenda${pendientesAgenda(p.id) ? ` <span class="badge">${pendientesAgenda(p.id)}</span>` : ""}`], ["ficha", "Ficha"]];
   $("#view").innerHTML = `
     <section class="pry-head">
-      <a class="back" href="#/">‹ ${MODOS[S.modo].lista}</a>
+      <a class="back" href="${consultaInicio?.contexto === claveConsultaSeg() ? "#/inicio" : "#/"}">‹ ${consultaInicio?.contexto === claveConsultaSeg() ? "Volver al resumen" : MODOS[S.modo].lista}</a>
       <div class="row"><span class="folio">${esc(p.folio)}</span>${chipEstatus(p)}</div>
       <h1>${esc(p.nombre)}</h1>
       <div class="row wrap">
@@ -1885,7 +1982,6 @@ const FILAS_PAGINA_SEGUIMIENTO = 50;
 
 // Consulta en memoria, aislada por sesión, organización y modo de vista.
 let REP_SEG = null;
-let prioridadDesdeInicio = "";
 const claveConsultaSeg = () => JSON.stringify([claveReporteHitos(), usr().usrId || "", rolApp(), [...(usr().roles || [])].sort()]);
 const ordenConsultaSeg = (a,b) => b.instante - a.instante || b.dia.localeCompare(a.dia) || a.proyecto.localeCompare(b.proyecto, "es", { numeric: true });
 function actualizarFilasConsultaSeg(proyectoId, filas) {
@@ -1911,22 +2007,22 @@ async function actualizarProyectoEnReporteSeg(proyectoId) {
     }
   }
 }
-function pintarReporteSeguimientos() {
+function pintarReporteSeguimientos({ destino = $("#view"), prioridadInicio = "" } = {}) {
   const tipo = "reporteSeg";
   const contextoVista = claveConsultaSeg(), vista = S.modo;
+  const integrado = destino.id === "inicioConsulta";
   if (REP_SEG?.clave !== contextoVista) REP_SEG = null;
-  const prioridadInicio = prioridadDesdeInicio;
-  prioridadDesdeInicio = "";
-  if (prioridadInicio && REP_SEG) Object.assign(REP_SEG, { registros: [], aplicados: null, filtros: null, pagina: 0, seleccion: [], vistaTabla: "", consultaPlegada: false, aviso: "" });
-  const tabla = TABLAS[tipo] = { ids: new Set(REP_SEG?.seleccion || []), vista: REP_SEG?.vistaTabla || "", columna: REP_SEG?.columna || "", sentido: REP_SEG?.sentido || 1 };
+  // Las consultas rápidas no alteran la consulta independiente del módulo Seguimientos.
+  const cache = integrado ? null : REP_SEG;
+  const tabla = TABLAS[tipo] = { ids: new Set(cache?.seleccion || []), vista: cache?.vistaTabla || "", columna: cache?.columna || "", sentido: cache?.sentido || 1 };
   const columnas = COLUMNAS_SEGUIMIENTO.map(([id, t]) => ({
     id, t, orden: id === "fecha" ? r => r.instante : undefined
   }));
   const ordenBase = columnas.map(c => c.id);
-  let ordenColumnas = [...new Set([...(REP_SEG?.ordenColumnas || ordenBase), ...ordenBase])].filter(id => ordenBase.includes(id));
-  const visibles = new Set(REP_SEG?.columnas || ordenBase);
-  let consultaPlegada = REP_SEG?.consultaPlegada ?? Boolean(REP_SEG?.aplicados);
-  $("#view").innerHTML = `<section id="reporteSeguimientos">
+  let ordenColumnas = [...new Set([...(cache?.ordenColumnas || ordenBase), ...ordenBase])].filter(id => ordenBase.includes(id));
+  const visibles = new Set(cache?.columnas || ordenBase);
+  let consultaPlegada = cache?.consultaPlegada ?? Boolean(cache?.aplicados);
+  destino.innerHTML = `<section id="reporteSeguimientos">
     <header class="hero"><div class="row wrap"><h1 style="margin-right:auto">Reporte de seguimientos</h1>
       ${botonesExportar("data-seg-reporte-exportar")}</div></header>
     <div class="reporte-seg-consulta">
@@ -1935,7 +2031,7 @@ function pintarReporteSeguimientos() {
       ${[["proyecto", "Proyecto", "Todos", "proyectos"], ["estatus", "Estatus del proyecto", "Todos"],
         ["bandera", "Bandera", "Todas"], ["prioridad", "Prioridad operativa", "Todas"], ["instancia", "Instancia vinculada", "Todas", "instancias"],
         ["responsable", "Responsable del proyecto", "Todos", "responsables"]].map(([id, etiqueta, opcion, plural]) =>
-          `<div class="f reporte-seg-filtro">
+          `<div class="f reporte-seg-filtro" ${integrado && ["estatus", "prioridad"].includes(id) ? "hidden" : ""}>
             <span id="reporteSegFiltro-${id}">${etiqueta}</span>
             <details name="reporte-seg-filtros" data-filtro-seg="${id}">
               <summary aria-labelledby="reporteSegFiltro-${id} reporteSegValor-${id}"><span id="reporteSegValor-${id}">${opcion}</span></summary>
@@ -1999,15 +2095,15 @@ function pintarReporteSeguimientos() {
   const textoProgreso = indicador.querySelector("[data-seg-reporte-progreso]");
   const paginas = panel.querySelector("[data-seg-reporte-paginas]");
   const exportar = [...panel.querySelectorAll("[data-seg-reporte-exportar]")];
-  const vigente = () => panel.isConnected && location.hash === "#/seguimientos" && hasToken() && contextoVista === claveConsultaSeg();
+  const vigente = () => panel.isConnected && location.hash === (integrado ? "#/inicio" : "#/seguimientos") && (!integrado || consultaInicio?.tipo === "seguimientos") && hasToken() && contextoVista === claveConsultaSeg();
   const consultar = (f, { proyectos } = {}) => {
     const ids = proyectos ? [...proyectos].filter(id => !f.proyectos.length || f.proyectos.includes(id)) : f.proyectos;
     if (proyectos && !ids.length) return Promise.resolve([]);
     return consultarSeguimientos({ consultar: api, vista, vigente, preparar: filasReporteSeguimientos, filtros: { ...f, proyectos: ids } });
   };
-  let registros = REP_SEG?.registros || [], aplicados = REP_SEG?.aplicados || null, cargando = false, exportando = false, pagina = REP_SEG?.pagina || 0;
-  const restaurar = prioridadInicio ? { estatus: "EN_PROCESO", prioridad: prioridadInicio } : (REP_SEG?.filtros || aplicados);
-  let avisoCache = REP_SEG?.aviso || "";
+  let registros = cache?.registros || [], aplicados = cache?.aplicados || null, cargando = false, exportando = false, pagina = cache?.pagina || 0;
+  const restaurar = prioridadInicio ? { estatus: "EN_PROCESO", prioridad: prioridadInicio } : (cache?.filtros || aplicados);
+  let avisoCache = cache?.aviso || "";
 
   const filtrosDesplegables = new Map([...form.querySelectorAll("[data-filtro-seg]")].map(
     desplegable => [desplegable.dataset.filtroSeg, conectarFiltroSeguimientos(desplegable)]
@@ -2019,7 +2115,7 @@ function pintarReporteSeguimientos() {
       multiples[clave] = datos.getAll(campo).sort();
       datos.delete(campo);
     }
-    return { ...Object.fromEntries(datos), ...multiples };
+    return { ...Object.fromEntries(datos), ...multiples, ...(integrado ? { estatus: "EN_PROCESO", prioridad: prioridadInicio } : {}) };
   };
   const periodoValido = f => !f.desde || !f.hasta || f.desde <= f.hasta;
   const valor = (c, r) => valorSeguimiento(r, c.id);
@@ -2035,6 +2131,7 @@ function pintarReporteSeguimientos() {
     for (const boton of exportar) boton.disabled = exportando || !filasExportables(filas).length;
   };
   function pintar() {
+    if (!vigente()) return;
     const f = filtros(), cols = columnasVisibles(), pendientes = criteriosPendientes();
     limpiar.disabled = !f.q;
     botonConsultar.disabled = cargando || exportando || !periodoValido(f);
@@ -2059,7 +2156,7 @@ function pintarReporteSeguimientos() {
       : cargando ? "" : pendientes ? "Define los filtros y pulsa Consultar." : `${filas.length} de ${registros.length} registros cargados${avisoCache ? " · " + avisoCache : ""}`;
     const totalPaginas = Math.ceil(filas.length / FILAS_PAGINA_SEGUIMIENTO);
     pagina = Math.max(0, Math.min(pagina, totalPaginas - 1));
-    if (vigente()) REP_SEG = { clave: contextoVista, registros, aplicados, filtros: f, pagina, columnas: [...visibles], ordenColumnas: [...ordenColumnas], consultaPlegada, seleccion: [...tabla.ids], vistaTabla: tabla.vista, columna: tabla.columna, sentido: tabla.sentido, aviso: avisoCache };
+    if (!integrado && vigente()) REP_SEG = { clave: contextoVista, registros, aplicados, filtros: f, pagina, columnas: [...visibles], ordenColumnas: [...ordenColumnas], consultaPlegada, seleccion: [...tabla.ids], vistaTabla: tabla.vista, columna: tabla.columna, sentido: tabla.sentido, aviso: avisoCache };
     const inicio = pagina * FILAS_PAGINA_SEGUIMIENTO;
     const filasPagina = filas.slice(inicio, inicio + FILAS_PAGINA_SEGUIMIENTO);
     paginas.hidden = totalPaginas < 2;
@@ -2080,7 +2177,7 @@ function pintarReporteSeguimientos() {
         if (c.id === "bandera") return `<td>${etiquetaFiltroBandera(r.banderaId)}</td>`;
         return `<td${c.id === "nota" ? ' class="t-req"' : ""}>${texto}</td>`;
       }).join("")}</tr>`).join("")}</tbody></table></div>`
-      : `<div class="empty">${registros.length ? "Sin seguimientos en esta consulta." : "No hay seguimientos en los proyectos de esta vista."}</div>`);
+      : `<div class="empty">${registros.length ? "Sin seguimientos en esta consulta." : (integrado ? "No hay seguimientos que coincidan con este indicador." : "No hay seguimientos en los proyectos de esta vista.")}</div>`);
   }
   pintarTablaReporteSeg = pintar;
 
@@ -2246,6 +2343,7 @@ function pintarReporteSeguimientos() {
     const busqueda = form.elements.q.value;
     queueMicrotask(() => {
       form.elements.q.value = busqueda;
+      if (integrado) { form.elements.estatus.value = "EN_PROCESO"; form.elements.prioridad.value = prioridadInicio; }
       for (const sincronizar of filtrosDesplegables.values()) sincronizar();
       pintar();
     });
@@ -3151,11 +3249,8 @@ document.addEventListener("click", e => {
   if (!t) return;
   const d = t.dataset;
   if (d.inicioSegReintentar !== undefined) { cargarResumenInicioSeg(); return; }
-  if (d.segPrioridadInicio && PRIORIDADES_SEG.some(([id]) => id === d.segPrioridadInicio)) {
-    prioridadDesdeInicio = d.segPrioridadInicio;
-    location.hash = "#/seguimientos";
-    return;
-  }
+  if (d.inicioCerrar !== undefined) { cerrarConsultaInicio(); return; }
+  if (t.closest(".inicio-resumen-menu") && criterioInicio(t)) { abrirConsultaInicio(t); return; }
   if (t.id === "btnLogin" || t.id === "btnLoginTop") { startLogin(); return; }
   if (d.plan) { dialogo(detallePlan(d.plan), null, { textoCerrar: "Cerrar" }); return; }
   if (t.id === "btnRetry") { iniciar(); return; }
@@ -3180,18 +3275,12 @@ document.addEventListener("click", e => {
   if (d.dlg === "ok") { alEnviar && alEnviar(); return; }
   if (d.proestatus) {
     Object.assign(S, { estatus: d.proestatus, resumen: "proyectos", q: "", tipo: "" });
-    if (location.hash === "#/inicio") location.hash = "#/";
-    else pintarLista();
+    pintarLista();
     return;
   }
   if (d.resumen) {
     S.resumen = d.resumen;
     if (d.resumen === "proyectos") { S.estatus = "TODOS"; if ($("#fEstatus")) $("#fEstatus").value = "TODOS"; }
-    if (location.hash === "#/inicio") {
-      Object.assign(S, { estatus: "TODOS", q: "", tipo: "" });
-      location.hash = "#/";
-      return;
-    }
     document.querySelectorAll(".kpis .kpi").forEach(b => b.setAttribute("aria-pressed", String(b === t)));
     pintarTarjetas();
     return;
@@ -3323,7 +3412,14 @@ document.addEventListener("change", e => {
   if (e.target.id === "segReq" && $("#segVisTxt")) $("#segVisTxt").textContent = etiquetaVisible(e.target.value);
   if (e.target.id === "segAct") $("#segCumpleBox").hidden = !e.target.selectedOptions[0]?.dataset.cumplible;
   if (e.target.id === "aTodo") { $("#aHoraIni").disabled = $("#aHoraFin").disabled = e.target.checked; }
-  if (e.target.id === "fEstatus") { S.estatus = e.target.value; pintarTarjetas(); }
+  if (e.target.id === "fEstatus") {
+    S.estatus = e.target.value;
+    if (esInicio() && consultaInicio?.tipo === "proyectos" && S.resumen === "proyectos") {
+      Object.assign(consultaInicio, S.estatus === "TODOS" ? { campo: "resumen", valor: "proyectos" } : { campo: "estatus", valor: S.estatus });
+      marcarConsultaInicio();
+    }
+    pintarTarjetas();
+  }
   if (e.target.id === "fTipo") { S.tipo = e.target.value; pintarTarjetas(); }
   if (e.target.id === "pFoto") { const f = e.target.files?.[0]; if (f) pintarAvatar($("#pAvatar"), URL.createObjectURL(f), ""); }
 });

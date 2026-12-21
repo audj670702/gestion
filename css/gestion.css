@@ -1,4 +1,4 @@
-/* SCaD Gestión · App · v0.16.2 */
+/* SCaD Gestión · App · v0.16.3 */
 :root{
   --ink:#15253d;--muted:#64748b;--line:#e2e8f0;--bg:#f5f7fb;--card:#fff;
   --blue:#2478d2;--cyan:#1fb6d6;--violet:#7654c6;
@@ -886,7 +886,7 @@ main.inicio .bien-resumen{padding:10px 12px;margin-bottom:8px}
 main.inicio .bien-fecha{position:static;display:block;text-align:right;margin:0 0 6px;line-height:1.2}
 .inicio-resumen-menu{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) minmax(0,3fr);border:1px solid var(--line);border-radius:9px;background:linear-gradient(90deg,#1764aa,var(--blue)) top/100% 34px no-repeat}
 .inicio-resumen-grupo{min-width:0}
-.inicio-resumen-grupo+ .inicio-resumen-grupo{border-left:1px solid var(--line)}
+.inicio-resumen-grupo+ .inicio-resumen-grupo{border-left:2px solid #a9bfd5}
 .inicio-resumen-grupo>header{height:34px;padding:0 9px;display:flex;align-items:center;justify-content:space-between;gap:4px;color:white}
 .inicio-resumen-grupo>header h3{font-size:12px;font-weight:700;letter-spacing:.03em;line-height:1.15;min-width:0}
 .inicio-resumen-grupo>header h3 small{font-size:10px;font-weight:500;letter-spacing:0;white-space:nowrap}
@@ -911,11 +911,11 @@ main.inicio .bien-hoy{margin:0 -12px}
   .inicio-resumen-grupo>header{background:linear-gradient(90deg,#1764aa,var(--blue))}
   .inicio-resumen-grupo:first-child>header{border-top-left-radius:8px}
   .inicio-resumen-grupo:nth-child(2)>header{border-top-right-radius:8px}
-  .inicio-resumen-grupo:last-child{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}
+  .inicio-resumen-grupo:last-child{grid-column:1/-1;border-left:0;border-top:2px solid #a9bfd5}
 }
 @media(max-width:540px){
   .inicio-resumen-menu{grid-template-columns:minmax(0,1fr)}
-  .inicio-resumen-grupo+ .inicio-resumen-grupo{border-left:0;border-top:1px solid var(--line)}
+  .inicio-resumen-grupo+ .inicio-resumen-grupo{border-left:0;border-top:2px solid #a9bfd5}
   .inicio-resumen-grupo:first-child>header{border-radius:8px 8px 0 0}
   .inicio-resumen-grupo:nth-child(2)>header{border-radius:0}
   .inicio-resumen-datos .kpi{min-height:48px}

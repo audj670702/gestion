@@ -929,7 +929,7 @@ main.inicio .bien-hoy{margin:0 -12px}
 .inicio-resumen-menu .kpi-filtro.filtro-activo>summary{background:#ffffff30;border-color:white}
 .inicio-consulta{min-width:0;margin:10px 0 12px}
 .inicio-consulta .hero h1{font-size:18px}
-.bien-resumen>.inicio-cerrar{position:absolute;top:4px;left:12px;height:21px;white-space:nowrap;font-size:11px;padding:3px 7px;color:var(--blue);border-color:#a9bfd5;border-radius:5px}
+.inicio-ambito-fila .inicio-cerrar{height:21px;white-space:nowrap;font-size:11px;padding:3px 7px;color:var(--blue);border-color:#a9bfd5;border-radius:5px}
 .inicio-consulta .proyectos-exportar{flex-wrap:wrap}
 main.inicio.inicio-con-consulta .bien-resumen> :is(.bien-avisos,.bien-sub,.bien-hoy,p.muted){display:none}
 main.inicio.inicio-con-consulta .inicio-resumen-menu{background-color:white}
@@ -945,3 +945,10 @@ main.inicio.inicio-con-consulta .inicio-resumen-menu{background-color:white}
   .inicio-resumen-grupo+ .inicio-resumen-grupo{border-top-color:white}
   .inicio-consulta .hero h1{font-size:16px}
 }
+
+/* v0.16.5 · Ámbito maestro, compartido por los tres grupos del resumen. */
+.inicio-ambito-fila{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0 0 6px;min-height:22px}
+.inicio-ambito{display:inline-block;font-size:11px;line-height:1.3;background:#edf5ff;color:#315f91;padding:4px 8px;border-radius:5px}
+.inicio-ambito strong{font-weight:700}
+main.inicio .inicio-ambito-fila .bien-fecha{margin:0 0 0 auto;line-height:1.2}
+@media(max-width:540px){main.inicio .inicio-ambito-fila .bien-fecha{font-size:10px}}

@@ -63,7 +63,7 @@ export function filtrarSeguimientos(filas, f) {
 export const COLUMNAS_SEGUIMIENTO = [
   ['fecha', 'Fecha de registro'], ['proyecto', 'Proyecto'], ['estatus', 'Estatus del proyecto'],
   ['bandera', 'Bandera'], ['instancias', 'Instancias vinculadas'], ['responsable', 'Responsable del proyecto'],
-  ['autor', 'Autor'], ['referencia', 'Referencia'], ['cumplimiento', 'Cumplimiento del seguimiento'], ['nota', 'Anotación']
+  ['autor', 'Autor'], ['referencia', 'Referencia'], ['cumplimiento', 'Cumplimiento del seguimiento'], ['hilo','Hilo'], ['nota', 'Anotación']
 ];
 
 export const valorSeguimiento = (fila, campo) => campo === 'instancias'

@@ -869,3 +869,13 @@ body[data-modo] .topbar{background:linear-gradient(90deg,var(--vista-inicio,var(
 @keyframes aviso-modo-aparicion{0%{opacity:0;transform:translateY(5px) scale(.98)}10%,88%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-3px)}}
 @keyframes aviso-modo-cuenta{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @media(prefers-reduced-motion:reduce){.aviso-modo-tarjeta,.aviso-modo-tiempo i{animation:none}}
+
+/* v0.16.0 · hilo SEG */
+.seg-hilo{display:grid;gap:8px}.seg-hilo-central{border:2px solid #527aab;border-radius:12px;padding:12px;background:#f7faff}
+.seg-hilo-fila{display:grid;text-align:left;gap:3px;padding:9px 11px;border:1px solid var(--line,#cad6e5);border-radius:8px;background:#fff;color:inherit;cursor:pointer;overflow-wrap:anywhere}
+.seg-hilo-fila>span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.seg-hilo-origen{border-left:3px solid #527aab;padding:8px 12px;background:#f4f8fc;margin-bottom:8px}
+.seg-hilo-origen p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.seg-link-hilo{display:inline-flex;align-items:center;justify-content:center;color:#325d8d;padding:4px 6px}
+.seg-nota-abrir{text-align:left;border:0;background:none;color:inherit;padding:0;cursor:pointer;font:inherit}
+.seg-nota-abrir:hover{text-decoration:underline}.seg-consulta{font-size:.85rem}

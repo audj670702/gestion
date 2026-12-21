@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.15.33
+// SCaD Gestión · App · v0.16.0
+// Consulta general REQ/SEG, restricción explícita e hilos de seguimiento; documentos restringidos.
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
 // v0.7.10: el responsable agrega requerimientos extraordinarios (categoría 2 o 3) y los edita; la categoría 1 y los validados no se editan.
@@ -57,9 +58,9 @@ import { generarReporteProyectos, generarExcelTabla } from "./reporteProyectos.j
 import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitidos, prepararReporteHitos, generarReporteHitos, ConsultaHitosCancelada } from "./reporteHitos.js?v=0.15.16";
 
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
-  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.15.42";
+  valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.0";
 
-export const VERSION = "GESTION_APP v0.15.42";
+export const VERSION = "GESTION_APP v0.16.0";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -88,7 +89,7 @@ const isoDia = v => { if (!v) return ""; const d = new Date(v); if (isNaN(d)) re
 const pesos = v => (v === null || v === undefined) ? "—" : "$" + Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const tamano = b => b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
 
-const S = { indMin: false, segQ: "", segBandera: "", segCols: ["bandera", "fecha", "autor", "ref", "instancias", "estado", "nota"], ctx: null, modo: null, proyectos: [], estatus: "TODOS", resumen: "proyectos", q: "", tipo: "", det: null, tab: "checklist", filtroReq: "TODOS", reqQ: "", reqF: { estado: "", inst: "", cat: "", venc: "", bandera: "" }, reqCols: ["folio", "bandera", "etiqueta", "instancia", "categoria", "compromiso", "estado", "semaforo"], reqSel: null };
+const S = { indMin: false, segQ: "", segBandera: "", segInst:"", segCols: ["bandera", "fecha", "autor", "ref", "instancias", "estado", "hilo", "nota"], ctx: null, modo: null, proyectos: [], estatus: "TODOS", resumen: "proyectos", q: "", tipo: "", det: null, tab: "checklist", filtroReq: "TODOS", reqQ: "", reqF: { estado: "", inst: "", cat: "", venc: "", bandera: "" }, reqCols: ["folio", "bandera", "etiqueta", "instancia", "categoria", "compromiso", "estado", "semaforo"], reqSel: null };
 
 const ins = id => (S.ctx?.instancias || []).find(i => i.id === id) || null;
 const insEtq = id => { const i = ins(id); return i ? (i.siglas || i.nombre) : ""; };
@@ -434,6 +435,9 @@ function ruta() {
   if (m) abrirProyecto(m[1]).then(() => {
     const req = new URLSearchParams(h.split("?")[1] || "").get("req");
     if (req && S.det?.checklist?.some(x => x.id === req)) dlgDetalleReq(req);
+    const params=new URLSearchParams(h.split("?")[1]||"");
+    const seg=params.get("seg");
+    if(seg && location.hash===h && S.det?.proyecto?.id===m[1]){S.tab="seguimiento";pintarProyecto();dlgDetalleSeg(seg,params.get("hilo")==="1");}
   });
   else { S.det = null; pintarLista(); }
 }
@@ -1004,6 +1008,7 @@ function prepararTablasProyecto(id) {
   const contexto = JSON.stringify([S.modo, id]);
   if (contexto === contextoTablas) return;
   contextoTablas = contexto;
+  S.segInst = "";
   for (const tabla of [TABLAS.req, TABLAS.seg]) {
     Object.assign(tabla, { ids: new Set(), vista: "", columna: "", sentido: 1 });
   }
@@ -1061,11 +1066,14 @@ function repintarTabla(tipo, html) {
 // ── Checklist · tabla con detalle (v0.7.0) ───────────────────
 // Folio de registro: sólo el número (001); el folio del proyecto ya identifica el expediente.
 const folioRegistro = (f, i) => { const m = /(\d+)$/.exec(String(f || "")); return (m ? m[1] : String(i + 1)).padStart(3, "0"); };
+const idsReferenciaReq=x=>[...new Set([x.instanciaId,x.instanciaSolicitanteId,...(x.instanciasVinculadasIds||[])].filter(Boolean))];
 const COLS_REQ = [
   { id: "folio", t: "Folio", v: (x, i) => folioRegistro(x.folio, i) },
   { id: "bandera", t: "Bandera", v: (x, i, bandera) => SEG_BANDERAS[bandera].nombre },
   { id: "etiqueta", t: "Requerimiento", v: x => x.etiqueta },
-  { id: "instancia", t: "Instancia", v: x => insEtq(x.instanciaId) || "Sin instancia" },
+  { id: "instancia", t: "Responsable", v: x => insEtq(x.instanciaId) || "Sin instancia" },
+  { id: "instanciasRef", t: "Instancias vinculadas", v: x => idsReferenciaReq(x).map(insEtq).filter(Boolean).join(", ") },
+  { id: "consulta", t: "Consulta", v: x => x.restringirConsultaReq ? "Restringida" : "General" },
   { id: "categoria", t: "Cat.", v: x => x.categoria ? String(x.categoria) : "—", n: true },
   { id: "documento", t: "Tipo de acreditación", v: x => x.tipoDocumentoClave ? tipoDoc(x.tipoDocumentoClave) : "—" },
   { id: "compromiso", t: "Compromiso", v: x => fecha(x.fechaCompromiso), orden: x => fechaOrden(x.fechaCompromiso) },
@@ -1075,9 +1083,9 @@ const COLS_REQ = [
   { id: "actualiza", t: "Última actualización", v: x => fechaHora(x.ultimaActualizacion), orden: x => fechaOrden(x.ultimaActualizacion) }
 ];
 
-function banderasReq() {
+function banderasReq(registros=anotacionesSeg()) {
   const banderas = new Map();
-  for (const anotacion of anotacionesSeg()) {
+  for (const anotacion of registros) {
     if (!anotacion.referenciaId) continue;
     const bandera = banderaSeg(anotacion);
     if (bandera === "DIFICULTAD" || (bandera === "ATENCION" && !banderas.has(anotacion.referenciaId))) {
@@ -1095,7 +1103,7 @@ function reqFiltrados(items, banderas) {
     if (S.filtroReq === "VENCIDOS" && x.semaforo !== "VENCIDO") return false;
     if (S.filtroReq === "ABIERTOS" && ["VALIDADO", "NO_APLICA"].includes(x.estado)) return false;
     if (f.estado && x.estado !== f.estado) return false;
-    if (f.inst && x.instanciaId !== f.inst) return false;
+    if (f.inst && !idsReferenciaReq(x).includes(f.inst)) return false;
     if (f.cat && String(x.categoria || "") !== f.cat) return false;
     if (f.venc && x.semaforo !== f.venc) return false;
     const bandera = banderas.get(x.id) || "NORMAL";
@@ -1104,8 +1112,8 @@ function reqFiltrados(items, banderas) {
     return true;
   });
 }
-function datosTablaReq(items) {
-  const banderas = banderasReq();
+function datosTablaReq(items,registros=anotacionesSeg()) {
+  const banderas = banderasReq(registros);
   const indices = new Map(items.map((x, i) => [x.id, i]));
   const cols = COLS_REQ.filter(c => S.reqCols.includes(c.id));
   const valor = (c, x) => c.v(x, indices.get(x.id), banderas.get(x.id) || "NORMAL");
@@ -1172,7 +1180,7 @@ function vistaChecklist() {
   const banner = editable() && c.aplicables && c.validados === c.aplicables ? `<div class="note-box ok">Checklist completo.</div>` : "";
   if (!items.length) return `${banner}<div class="empty">Sin requerimientos en la parrilla.</div>`;
   const f = S.reqF;
-  const instancias = [...new Set(items.map(x => x.instanciaId).filter(Boolean))];
+  const instancias = [...new Set(items.flatMap(idsReferenciaReq))];
   const cols = COLS_REQ.map(c => `<label class="check"><input type="checkbox" data-rcol="${c.id}" ${S.reqCols.includes(c.id) ? "checked" : ""}> ${esc(c.t)}</label>`).join("");
   const indicadores = S.indMin
     ? `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:10px"><span class="sm"><b>${pct}%</b> <span class="muted">· ${c.validados} de ${c.aplicables} validados</span></span><div class="bar" style="flex:1;min-width:140px;margin:0"><span style="width:${pct}%"></span></div><button class="btn sm ghost" data-indmin="0">Mostrar gráfica</button></div>`
@@ -1210,7 +1218,7 @@ function detalleReqHTML(x) {
   const e = ESTADOS[x.estado] || { t: x.estado, c: "" };
   const documentos = x.archivos || [];
   const trans = editable() ? (S.ctx.reglas?.transiciones?.[x.estado] || []) : [];
-  const puedeSubir = (editable() || esAdm()) && !["VALIDADO", "NO_APLICA"].includes(x.estado);
+  const puedeSubir = x.puedeConsultarArchivos!==false && (editable() || esAdm()) && !["VALIDADO", "NO_APLICA"].includes(x.estado);
   const i = S.det.checklist.indexOf(x);
   const folio = folioRegistro(x.folio, i);
   const plazo = x.semaforo === "VENCIDO" ? "Vencido" : x.semaforo === "POR_VENCER" ? "Por vencer" : "En tiempo";
@@ -1225,7 +1233,7 @@ function detalleReqHTML(x) {
       <textarea id="rqNota" rows="2" placeholder="Anotación sobre este requerimiento…"></textarea>
     ${camposAccionSeguimiento()}
     ${selectorInstanciasSeg("rqInstancias")}
-      <div class="req-nota-pie"><label class="check"><input type="checkbox" id="rqVis" checked> ${esc(etiquetaVisible(x.id))}</label>
+      <div class="req-nota-pie">${consultaSegHTML("rqVis")}
       <button class="btn sm pri" data-regnota="${esc(x.id)}">Registrar</button></div>
     </div>` : "";
   const hist = seg.map(s => `<li><div class="row wrap req-seg-meta"><span class="muted xs">${fechaHora(s.fechaRegistro)} · ${esc(s.autorNombre)}${s.autorTipo === "CLIENTE" ? " (instancia)" : ""}${s.registradoEnNombreDe ? ` · en nombre de ${esc(s.registradoEnNombreDe)}` : ""}</span>${controlBandera(s)}</div><p>${esc(s.nota)}</p></li>`).join("");
@@ -1239,6 +1247,8 @@ function detalleReqHTML(x) {
     <div class="req-cols">
       <dl class="kv">
         <dt>Compromiso</dt><dd>${fecha(x.fechaCompromiso)} · ${esc(plazo)}</dd>
+        <dt>Instancias involucradas</dt><dd>${esc(idsReferenciaReq(x).map(insEtq).filter(Boolean).join(", ")||"—")}</dd>
+        <dt>Consulta</dt><dd>${x.restringirConsultaReq?"Restringida":"General"}</dd>
         ${x.esperaDocumento ? `<dt>Carga</dt><dd><span class="chip warn">Espera carga de documento</span></dd>` : ""}
         <dt>Tipo de acreditación</dt><dd>${esc(x.tipoDocumentoClave ? tipoDoc(x.tipoDocumentoClave) : "—")}</dd>
         <dt>Observaciones</dt><dd>${x.observaciones || 0}</dd>
@@ -1248,9 +1258,9 @@ function detalleReqHTML(x) {
         ${x.estado === "NO_APLICA" && x.justificacionNoAplica ? `<dt>No aplica</dt><dd>${esc(x.justificacionNoAplica)}</dd>` : ""}
       </dl>
       <div class="req-doc">
-        <div class="row wrap"><h4>Documentos del requerimiento (${documentos.length})</h4>${puedeSubir ? `<button class="btn sm pri" data-subir="${esc(x.id)}">Subir documento</button>` : ""}</div>
+        <div class="row wrap"><h4>Documentos del requerimiento${x.puedeConsultarArchivos===false?"": " ("+documentos.length+")"}</h4>${puedeSubir ? `<button class="btn sm pri" data-subir="${esc(x.id)}">Subir documento</button>` : ""}</div>
         ${documentos.length ? `<p class="muted xs">Algunos formatos requieren una aplicación compatible.</p>` : ""}
-        ${documentos.length ? documentos.map(a => `<div class="file"><span class="ico">📄</span><div><b>${esc(a.nombre)}</b><span class="muted sm">${tamano(a.tamano)} · ${fecha(a.fechaCarga)}${a.cargadoPorNombre ? ` · ${esc(a.cargadoPorNombre)}` : ""}</span>${a.nombreOriginal && a.nombreOriginal !== a.nombre ? `<span class="muted xs">Original: ${esc(a.nombreOriginal)}</span>` : ""}</div><div class="row wrap"><button class="btn sm" data-ver="${esc(a.id)}">Visualizar</button><button class="btn sm" data-descargar="${esc(a.id)}">Descargar</button></div></div>`).join("") : `<p class="muted sm">Sin documentos cargados.</p>`}
+        ${documentos.length ? documentos.map(a => `<div class="file"><span class="ico">📄</span><div><b>${esc(a.nombre)}</b><span class="muted sm">${tamano(a.tamano)} · ${fecha(a.fechaCarga)}${a.cargadoPorNombre ? ` · ${esc(a.cargadoPorNombre)}` : ""}</span>${a.nombreOriginal && a.nombreOriginal !== a.nombre ? `<span class="muted xs">Original: ${esc(a.nombreOriginal)}</span>` : ""}</div><div class="row wrap"><button class="btn sm" data-ver="${esc(a.id)}">Visualizar</button><button class="btn sm" data-descargar="${esc(a.id)}">Descargar</button></div></div>`).join("") : `<p class="muted sm">${x.puedeConsultarArchivos===false?"La consulta de archivos se reserva a la instancia responsable.":"Sin documentos cargados."}</p>`}
       </div>
     </div>
     <div class="req-seg">
@@ -1280,7 +1290,7 @@ async function anotarReq(id) {
   if (!nota) { aviso("Escribe la anotación.", "bad"); return; }
   const accion = datosAccionSeguimiento($(".req-nota"));
   if (!accion) return;
-  const r = await tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: id, nota, ...accion, instanciasIds: leerInstanciasSeg("rqInstancias"), visibleCliente: $("#rqVis")?.checked === true }));
+  const r = await tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: id, nota, ...accion, instanciasIds: leerInstanciasSeg("rqInstancias"), ...datosConsultaSeg("rqVis") }));
   if (!r) return;
   aviso(r.mensaje || "Anotación registrada.");
   await abrirProyecto(S.det.proyecto.id, { silencioso: true });
@@ -1315,8 +1325,14 @@ function descargarArchivo(blob, nombre) {
   setTimeout(() => URL.revokeObjectURL(u), 2000);
 }
 const hoyYmd = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`; };
-function matrizReq() {
-  const { cols, valor, lista } = datosTablaReq(S.det.checklist);
+async function detalleAutorizadoExportacion(){
+  const proyectoId=S.det?.proyecto?.id, vista=S.modo, ruta=location.hash;
+  if(!proyectoId)return null;
+  const det=await tarea(()=>api("PROYECTO",{proyectoId,vista}));
+  return det&&ruta===location.hash&&vista===S.modo&&S.det?.proyecto?.id===proyectoId?det:null;
+}
+function matrizReq(det=S.det) {
+  const { cols, valor, lista } = datosTablaReq(det.checklist,(det.seguimiento||[]).filter(esAnotacionSeg));
   return { cols, headers: ["No.", ...cols.map(c => c.t)], rows: lista.map((x, i) =>
     [String(i + 1), ...cols.map(c => String(valor(c, x)))]) };
 }
@@ -1328,7 +1344,8 @@ async function cargarJsPdfApp() {
   return window.jspdf.jsPDF;
 }
 async function exportarReq(tipo) {
-  const m = matrizReq();
+  const det = await detalleAutorizadoExportacion(); if(!det)return;
+  const m = matrizReq(det);
   if (!m.rows.length) { aviso("No hay requerimientos para exportar.", "bad"); return; }
   const p = S.det.proyecto;
   const titulo = `Requerimientos · ${p.folio} · ${p.nombre}`;
@@ -1398,18 +1415,18 @@ const idsInstanciasSeg = s => Array.isArray(s.instanciasIds) ? s.instanciasIds :
 const instanciasSeg = s => idsInstanciasSeg(s).map(insEtq).filter(Boolean).join(", ");
 const leerInstanciasSeg = id => Array.from(document.querySelectorAll(`#${id} input[data-seg-inst]:checked`), c => c.value);
 
-function selectorInstanciasSeg(id) {
+function selectorInstanciasSeg(id,seleccion=[]) {
   const opciones = instanciasActivas();
   if (!opciones.length) return "";
   const directa = id === "rqInstancias";
   const buscar = `<label class="f">${directa ? "Instancias" : ""}<input type="search" data-seg-inst-buscar aria-label="Filtrar instancias" placeholder="Filtrar…" autocomplete="off"${directa ? ` aria-expanded="false" aria-controls="${id}Opciones"` : ""}></label>`;
   return `<div class="seg-instancias" id="${id}"${directa ? " data-seg-inst-directo" : ""}>
     ${directa ? buscar : '<details><summary>Instancias</summary>'}
-    <ul class="seg-instancias-vinculadas" data-seg-inst-vinculadas aria-label="Instancias vinculadas" hidden></ul>
+    <ul class="seg-instancias-vinculadas" data-seg-inst-vinculadas aria-label="Instancias vinculadas" ${seleccion.length?"":"hidden"}>${seleccion.map(i=>`<li><span>${esc(insEtq(i)||i)}</span><button type="button" data-seg-inst-quitar="${esc(i)}" aria-label="Quitar instancia">×</button></li>`).join("")}</ul>
     <div class="seg-instancias-opciones" id="${id}Opciones"${directa ? " hidden" : ""}>
       ${directa ? "" : buscar}
       <div class="seg-instancias-lista">${opciones.map(i => `<label class="check" data-seg-inst-opcion>
-        <input type="checkbox" data-seg-inst value="${esc(i.id)}"> ${esc(etiquetaIns(i))}
+        <input type="checkbox" data-seg-inst value="${esc(i.id)}" ${seleccion.includes(i.id)?"checked":""}> ${esc(etiquetaIns(i))}
       </label>`).join("")}</div>
       <p class="muted sm" data-seg-inst-vacio hidden>Sin coincidencias.</p>
     </div>
@@ -1489,6 +1506,19 @@ document.addEventListener("change", e => {
   }
 });
 
+function consultaNueva(){return S.det?.modeloConsultaSeg===2 || /^GESTION_CORE_v0\.(?:1[2-9]|[2-9][0-9])\./.test(S.ctx?.version||"");}
+function consultaSegHTML(id,restringida=false){
+  const etiqueta=["reqRestringir","newReqRestringir"].includes(id)?"Restringir consulta a responsable, solicitante e instancias adicionales":"Restringir consulta a las instancias seleccionadas";
+  return `<label class="check seg-consulta"><input type="checkbox" id="${id}" ${restringida?"checked":""}> ${etiqueta}</label>`;
+}
+function datosConsultaSeg(id){
+  // La app no degrada silenciosamente a la política anterior.
+  if(!consultaNueva())throw new Error("Actualiza el backend de GESTIÓN antes de guardar con el nuevo modelo.");
+  return {restringirConsulta:document.getElementById(id)?.checked===true};
+}
+const etiquetaConsultaSeg=s=>s.visibilidadSeg==="GENERAL"?"General":s.visibilidadSeg==="RESTRINGIDA"?"Restringida":"Anterior · pendiente de revisión";
+const iconoHilo='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="6" cy="5" r="2.4"/><circle cx="18" cy="12" r="2.4"/><circle cx="6" cy="19" r="2.4"/><path d="M6 7.5v9M8 17c4 0 5-5 7.5-5"/></svg>';
+function controlHilo(s){return s.tieneHilo?`<button type="button" class="btn sm seg-link-hilo" data-seg-hilo="${esc(s.id)}" title="Ver hilo" aria-label="Ver hilo">${iconoHilo}</button>`:"";}
 function camposAccionSeguimiento() {
   return `<div data-seg-accion>
     <label class="check"><input type="checkbox" data-seg-requiere> Acción requerida</label>
@@ -1500,6 +1530,7 @@ function camposAccionSeguimiento() {
 }
 
 function datosAccionSeguimiento(contenedor) {
+  if(!consultaNueva()){aviso("Actualiza el backend de GESTIÓN antes de registrar seguimientos.","bad");return null;}
   const requiereCumplimiento = contenedor.querySelector("[data-seg-requiere]").checked;
   const fijar = requiereCumplimiento && contenedor.querySelector("[data-seg-fijar]").checked;
   const input = contenedor.querySelector("[data-seg-compromiso]");
@@ -1529,7 +1560,8 @@ const SEG_COLS = [
   { id: "ref", t: "Referencia", v: s => s.referenciaEtiqueta || "Proyecto en general" },
   { id: "actividad", t: "Actividad", v: s => s.actividadEtiqueta || "" },
   { id: "instancias", t: "Instancias", v: instanciasSeg },
-  { id: "visible", t: "Visible para instancia", v: s => s.visibleCliente ? "Sí" : "No" },
+  { id: "visible", t: "Consulta", v: etiquetaConsultaSeg },
+  { id: "hilo", t: "Hilo", v: s => s.tieneHilo ? "Sí" : "" },
   { id: "estado", t: "Estatus", v: estadoSeguimiento },
   { id: "nota", t: "Anotación", v: s => s.nota || "" }
 ];
@@ -1539,7 +1571,7 @@ function datosTablaSeg(registros) {
 }
 function segFiltrados(lista) {
   const q = norm(S.segQ || "").trim();
-  return lista.filter(s => (!S.segBandera || banderaSeg(s) === S.segBandera)
+  return lista.filter(s => (!S.segInst || idsInstanciasSeg(s).includes(S.segInst)) && (!S.segBandera || banderaSeg(s) === S.segBandera)
     && (!q || norm([...SEG_COLS.map(c => c.v(s)), ...idsInstanciasSeg(s).map(id => ins(id)?.nombre)].join(" ")).includes(q)));
 }
 const puedeCambiarBandera = registro => registro.puedeActualizar === true;
@@ -1561,7 +1593,7 @@ function tablaSeg() {
   if (!lista.length) return `<div class="empty">Ninguna anotación coincide con los filtros.</div>`;
   const filas = lista.map((s, i) => `<tr data-segdetalle="${esc(s.id)}" tabindex="0" aria-description="Abre el detalle de esta anotación">${celdasSeleccion("seg", s.id, i, `anotación ${i + 1}`)}
     ${cols.map(c => `<td class="${c.id === "fecha" ? "t-nw" : ""}${c.id === "nota" ? " t-req" : ""}">${c.id === "bandera" ? controlBandera(s, { soloIcono: true })
-      : c.id === "nota" ? `<span class="seg-resumen">${esc(c.v(s))}</span>` : esc(c.v(s))}</td>`).join("")}
+      : c.id === "hilo" ? controlHilo(s) : c.id === "nota" ? `<span class="seg-resumen">${esc(c.v(s))}</span>` : esc(c.v(s))}</td>`).join("")}
     </tr>`).join("");
   return `<div class="rtable"><table>${cabeceraTabla("seg", cols)}<tbody>${filas}</tbody></table></div>
     <p class="rt-pie">${lista.length} de ${h.length} anotaciones</p>`;
@@ -1589,6 +1621,7 @@ function barraSeg() {
   return `<div class="rt-bar">
       <label class="rt-search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 14l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input type="search" id="segQ" placeholder="Buscar en el seguimiento" value="${esc(S.segQ || "")}"><button type="button" data-segx aria-label="Limpiar búsqueda" title="Limpiar" ${S.segQ ? "" : "hidden"} style="flex:0 0 auto;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:#eef2f7;color:#5b6b80;font-size:15px;line-height:22px;cursor:pointer">×</button></label>
       ${filtroBanderaHTML("seguimiento", S.segBandera)}
+      <select class="rt-sel" id="segInstFiltro" aria-label="Instancia vinculada"><option value="">Todas las instancias</option>${[...new Set(anotacionesSeg().flatMap(idsInstanciasSeg))].map(id=>`<option value="${esc(id)}" ${id===S.segInst?"selected":""}>${esc(insEtq(id)||id)}</option>`).join("")}</select>
       ${filtroSeleccionHTML("seg")}
       <div class="rt-acc">
         <button class="rt-btn" data-scols>Columnas</button>
@@ -1597,17 +1630,18 @@ function barraSeg() {
     </div>
     <div class="rcols" id="scols" hidden>${cols}</div>`;
 }
-function matrizSeg() {
-  const { cols, lista } = datosTablaSeg(anotacionesSeg());
+function matrizSeg(det=S.det) {
+  const { cols, lista } = datosTablaSeg((det.seguimiento||[]).filter(esAnotacionSeg));
   return { cols, headers: ["No.", ...cols.map(c => c.t)], rows: lista.map((s, i) => [String(i + 1), ...cols.map(c => String(c.v(s)))]) };
 }
 async function exportarSeg(tipo) {
-  const m = matrizSeg();
+  const det = await detalleAutorizadoExportacion(); if(!det)return;
+  const m = matrizSeg(det);
   if (!m.rows.length) { aviso("No hay anotaciones para exportar.", "bad"); return; }
   const p = S.det.proyecto;
   const titulo = `Seguimiento · ${p.folio} · ${p.nombre}`;
   const filtros = [S.segQ && `Búsqueda: ${S.segQ}`,
-    S.segBandera && `Bandera: ${SEG_BANDERAS[S.segBandera].nombre}`,
+    S.segBandera && `Bandera: ${SEG_BANDERAS[S.segBandera].nombre}`, S.segInst && `Instancia: ${insEtq(S.segInst)}`,
     TABLAS.seg.vista && VISTAS_SELECCION[TABLAS.seg.vista]].filter(Boolean).join(" · ");
   const base = `Seguimiento_${p.folio}_${hoyYmd()}`;
   if (tipo === "xls") {
@@ -1644,6 +1678,7 @@ function filasReporteSeguimientos(detalle, resumen) {
       id: JSON.stringify([p.id, s.id]),
       ...fechaSeguimiento(s.fechaRegistro),
       cumplimiento: estadoSeguimiento(s),
+      segId:s.id,tieneHilo:s.tieneHilo===true,hilo:s.tieneHilo?"Sí":"",
       proyectoId: p.id, proyecto: [p.folio, p.nombre].filter(Boolean).join(" · "),
       estatusId: claveEstatus(p), estatus: etiquetaEstatus(p),
       banderaId: bandera, bandera: SEG_BANDERAS[bandera].nombre,
@@ -1964,6 +1999,8 @@ function pintarReporteSeguimientos() {
       <tbody>${filasPagina.map((r, i) => `<tr class="${tabla.ids.has(r.id) ? "sel" : ""}">${celdasSeleccion(tipo, r.id, inicio + i, `seguimiento ${inicio + i + 1}`)}${cols.map(c => {
         const texto = esc(valor(c, r) || "—");
         if (c.id === "proyecto") return `<td><button type="button" class="pro-tabla-abrir" data-pry="${esc(r.proyectoId)}">${texto}</button></td>`;
+        if(c.id==="hilo")return `<td>${r.tieneHilo?`<button class="btn sm seg-link-hilo" data-seg-report="${esc(r.segId)}" data-seg-proyecto="${esc(r.proyectoId)}" data-seg-hilo-modo="1" aria-label="Ver hilo" title="Ver hilo">${iconoHilo}</button>`:""}</td>`;
+        if(c.id==="nota")return `<td class="t-req"><button type="button" class="seg-nota-abrir" data-seg-report="${esc(r.segId)}" data-seg-proyecto="${esc(r.proyectoId)}">${texto}</button></td>`;
         if (c.id === "bandera") return `<td>${etiquetaFiltroBandera(r.banderaId)}</td>`;
         return `<td${c.id === "nota" ? ' class="t-req"' : ""}>${texto}</td>`;
       }).join("")}</tr>`).join("")}</tbody></table></div>`
@@ -2253,7 +2290,7 @@ function vistaSeguimiento() {
       </div>
       <div class="row wrap">
         <label class="check" id="segCumpleBox" hidden><input type="checkbox" id="segCumple"> Da por cumplida y cierra la actividad (sin modificaciones posteriores)</label>
-        ${S.det.seguimientoPorInstancias ? "" : `<label class="check"><input type="checkbox" id="segVis"> <span id="segVisTxt">${esc(etiquetaVisible(""))}</span></label>`}
+        ${consultaSegHTML("segVis")}
       </div></div></div>` : ""}
     ${barraSeg()}
     <div id="segTabla">${tablaSeg()}</div>`;
@@ -2488,7 +2525,7 @@ function dlgAnotarActividad(a) {
     <label class="f">Anotación<textarea id="actSegNota" rows="4" maxlength="2000" placeholder="Resultados, acuerdos, responsables y fechas…"></textarea></label>
     ${camposAccionSeguimiento()}
     ${selectorInstanciasSeg("actSegInstancias")}
-    <label class="check"><input type="checkbox" id="actSegVis"> Visible para la instancia</label>
+    ${consultaSegHTML("actSegVis")}
     <p class="muted xs">La anotación queda vinculada a esta actividad en el Seguimiento del proyecto.</p>`,
   async () => {
     const boton = $('#dlgBody [data-dlg="ok"]');
@@ -2497,10 +2534,10 @@ function dlgAnotarActividad(a) {
     if (!nota) { aviso("Escribe la anotación.", "bad"); return; }
     const accion = datosAccionSeguimiento($("#dlgBody"));
     if (!accion) return;
-    const visibleCliente = $("#actSegVis").checked;
+    const consulta=datosConsultaSeg("actSegVis");
     boton.disabled = true;
     try {
-      const resultado = await tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: a.proyectoId, actividadId: a.id, nota, ...accion, instanciasIds: leerInstanciasSeg("actSegInstancias"), visibleCliente }));
+      const resultado = await tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: a.proyectoId, actividadId: a.id, nota, ...accion, instanciasIds: leerInstanciasSeg("actSegInstancias"), ...consulta }));
       if (!resultado || !boton.isConnected) return;
       cerrarDialogo();
       if (S.det?.proyecto.id === a.proyectoId) await abrirProyecto(a.proyectoId, { silencioso: true });
@@ -2638,30 +2675,66 @@ async function trasCambio(r) {
   await abrirProyecto(S.det.proyecto.id, { silencioso: true });
 }
 
-function dlgDetalleSeg(id) {
+function listaHiloSeg(nota){
+  if(!nota.tieneHilo || !nota.hiloId)return [];
+  return anotacionesSeg().filter(x=>x.hiloId===nota.hiloId).sort((a,b)=>fechaOrden(a.fechaRegistro)-fechaOrden(b.fechaRegistro)||String(a.id).localeCompare(String(b.id)));
+}
+function filaHiloSeg(s){
+  return `<button type="button" class="seg-hilo-fila" data-seg-hilo="${esc(s.id)}"><span class="muted xs">${esc(fechaHora(s.fechaRegistro))} · ${esc(autorSeg(s))}</span><span>${esc(s.nota||"—")}</span></button>`;
+}
+function dlgDetalleSeg(id,enHilo=false) {
   const nota = anotacionesSeg().find(s => s.id === id);
   if (!nota) return;
-  dialogo(`<section class="seg-detalle">
-    <h3>Detalle de la anotación</h3>
+  const hilo=enHilo?listaHiloSeg(nota):[];
+  const pos=hilo.findIndex(s=>s.id===id), anteriores=pos>=0?hilo.slice(0,pos):[], posteriores=pos>=0?hilo.slice(pos+1):[];
+  const contenido=`<section class="seg-detalle ${enHilo?"seg-hilo-central":""}">
+    <h3>Detalle del seguimiento</h3>
+    <div class="row wrap">${nota.tieneHilo?`<button type="button" class="btn sm" data-seg-hilo="${esc(id)}" data-seg-simple="${enHilo?"1":"0"}">${enHilo?"Ver sólo registro":"Ver hilo"}</button>`:""}
+      ${puedeAnotar()&&consultaNueva()?`<button type="button" class="btn sm pri" data-seg-continuar="${esc(id)}">Continuar hilo</button>`:""}</div>
     <dl class="kv">
       <dt>Fecha y hora</dt><dd>${esc(fechaHora(nota.fechaRegistro))}</dd>
       <dt>Autor</dt><dd>${esc(autorSeg(nota))}</dd>
       <dt>Referencia</dt><dd>${esc(nota.referenciaEtiqueta || "Proyecto en general")}</dd>
       ${nota.actividadEtiqueta ? `<dt>Actividad</dt><dd>${esc(nota.actividadEtiqueta)}</dd>` : ""}
       <dt>Instancias</dt><dd>${esc(instanciasSeg(nota) || "—")}</dd>
-      <dt>Visible para instancia</dt><dd>${nota.visibleCliente ? "Sí" : "No"}</dd>
+      <dt>Consulta</dt><dd>${esc(etiquetaConsultaSeg(nota))}</dd>
       <dt>Bandera</dt><dd>${controlBandera(nota)}</dd>
       ${nota.requiereCumplimiento ? `<dt>Cumplimiento</dt><dd>${esc(estadoSeguimiento(nota))}</dd>` : ""}
     </dl>
     <h4>Anotación</h4><p class="seg-texto">${esc(nota.nota || "—")}</p>
-  </section>`, nota.requiereCumplimiento && !nota.fechaCumplimiento && nota.puedeActualizar ? async () => {
-    const boton = $('#dlgBody [data-dlg="ok"]') || $('[data-dlg="ok"]');
-    if (!boton || boton.disabled) return;
-    boton.disabled = true;
-    try {
-      await tarea(() => api("SEG_CUMPLIR", { vista: S.modo, proyectoId: S.det.proyecto.id, seguimientoId: id })).then(trasCambio);
-    } finally { boton.disabled = false; }
-  } : null, { textoCerrar: "Cerrar", textoBoton: "Marcar cumplido" });
+  </section>`;
+  const html=enHilo?`<section class="seg-hilo"><h3>Hilo de seguimiento</h3>${anteriores.map(filaHiloSeg).join("")}${contenido}${posteriores.map(filaHiloSeg).join("")}</section>`:contenido;
+  dialogo(html, nota.tipo==="ANOTACION" && nota.requiereCumplimiento && !nota.fechaCumplimiento && nota.puedeActualizar ? async () => {
+    const boton=$('#dlgBody [data-dlg="ok"]');
+    if(!boton||boton.disabled)return;
+    boton.disabled=true;
+    try{
+      const r=await tarea(()=>api("SEG_CUMPLIR",{vista:S.modo,proyectoId:S.det.proyecto.id,seguimientoId:id}));
+      if(r){await abrirProyecto(S.det.proyecto.id,{silencioso:true});dlgDetalleSeg(id,enHilo);}
+    }finally{if(boton.isConnected)boton.disabled=false;}
+  }:null,{textoCerrar:"Cerrar",textoBoton:"Marcar cumplido"});
+}
+function dlgContinuarSeg(id){
+  const padre=anotacionesSeg().find(s=>s.id===id);
+  if(!padre || !puedeAnotar() || !consultaNueva())return;
+  const restringida=padre.visibilidadSeg==="RESTRINGIDA"||(padre.visibilidadSeg==="LEGADO"&&(padre.legadoRestringido||!padre.legadoVisible||!!padre.referenciaId));
+  const seleccion=restringida?[...new Set([...idsInstanciasSeg(padre),...(padre.visibilidadSeg==="LEGADO"&&padre.referenciaId&&padre.legadoVisible&&!padre.legadoRestringido?[S.det.checklist.find(x=>x.id===padre.referenciaId)?.instanciaId].filter(Boolean):[])])]:[];
+  const p=S.det.proyecto;
+  dialogo(`<h3>Continuar hilo</h3><div class="seg-hilo-origen"><span class="muted xs">${esc(fechaHora(padre.fechaRegistro))} · ${esc(autorSeg(padre))}</span><p>${esc(padre.nota)}</p></div>
+    <label class="f">Anotación<textarea id="hiloNota" rows="4" maxlength="2000"></textarea></label>
+    <label class="f">Referencia<select id="hiloReq"><option value="">Proyecto en general</option>${S.det.checklist.map(x=>`<option value="${esc(x.id)}" ${padre.referenciaId===x.id?"selected":""}>${esc(x.etiqueta)}</option>`).join("")}</select></label>
+    ${camposAccionSeguimiento()}${selectorInstanciasSeg("hiloInstancias",seleccion)}${consultaSegHTML("hiloRestringir",restringida)}
+    <button class="btn sm" type="button" data-seg-hilo="${esc(id)}">Volver al registro</button>`,
+    async()=>{
+      const nota=$("#hiloNota").value.trim();if(!nota){aviso("Escribe la anotación.","bad");return;}
+      const accion=datosAccionSeguimiento($("#dlgBody"));if(!accion)return;
+      const ids=leerInstanciasSeg("hiloInstancias"), consulta=datosConsultaSeg("hiloRestringir");
+      if(consulta.restringirConsulta&&!ids.length){aviso("Selecciona las instancias autorizadas.","bad");return;}
+      const boton=$('#dlgBody [data-dlg="ok"]');if(!boton||boton.disabled)return;boton.disabled=true;
+      try{const r=await tarea(()=>api("ANOTAR",{vista:S.modo,proyectoId:p.id,segPadreId:id,prqId:$("#hiloReq").value,nota,...accion,...consulta,instanciasIds:ids}));
+        if(r){await abrirProyecto(p.id,{silencioso:true});dlgDetalleSeg(r.seguimientoId||id,true);}
+      }finally{if(boton.isConnected)boton.disabled=false;}
+    },{textoBoton:"Registrar"});
 }
 
 function dlgBandera(boton) {
@@ -2775,6 +2848,8 @@ function dlgEditar(id) {
       <label class="f">Fecha compromiso (obligatoria)<input type="date" id="dFecha" ${dis} value="${isoDia(x.fechaCompromiso)}"></label>
       <label class="f">Categoría<select id="dCat" ${dis}><option value="2" ${x.categoria === 2 ? "selected" : ""}>2 · Instancia intermedia</option><option value="3" ${x.categoria === 3 ? "selected" : ""}>3 · Instancia gestora</option></select></label>
     </div>
+    ${!bloqueado?selectorInstanciasSeg("reqRefs",x.instanciasVinculadasIds||[]):""}
+    ${!bloqueado?consultaSegHTML("reqRestringir",x.restringirConsultaReq):""}
     <p class="sm t-bad" id="dErr"></p>`,
   bloqueado ? null : () => {
     const f = $("#dFecha").value;
@@ -2784,6 +2859,9 @@ function dlgEditar(id) {
     if ($("#dResp").value !== x.instanciaId) cambios.instanciaId = $("#dResp").value;
     if ($("#dSol").value !== x.instanciaSolicitanteId) cambios.instanciaSolicitanteId = $("#dSol").value;
     if (Number($("#dCat").value) !== x.categoria) cambios.categoria = Number($("#dCat").value);
+    const refs=leerInstanciasSeg("reqRefs");
+    if(JSON.stringify(refs.slice().sort())!==JSON.stringify((x.instanciasVinculadasIds||[]).slice().sort()))cambios.instanciasVinculadasIds=refs;
+    if($("#reqRestringir").checked!==Boolean(x.restringirConsultaReq))cambios.restringirConsultaReq=$("#reqRestringir").checked;
     if (!Object.keys(cambios).length) return Promise.resolve();
     return tarea(() => api("REQ_EDITAR", { prqId: id, ...cambios })).then(trasCambio);
   });
@@ -2802,9 +2880,11 @@ function dlgNuevoReq() {
       <label class="f">Instancia solicitante<select id="nSol">${opcionesIns("", "— Elige —")}</select></label>
       <label class="f">Fecha compromiso<input type="date" id="nFecha"></label>
     </div>
+    ${selectorInstanciasSeg("newReqRefs")}
+    ${consultaSegHTML("newReqRestringir")}
     <p class="sm t-bad" id="dErr"></p>`,
   () => {
-    const v = { etiqueta: $("#nNom").value.trim(), descripcion: $("#nDes").value, tipoDocumentoClave: $("#nTipo").value, categoria: Number($("#nCat").value), instanciaId: $("#nResp").value, instanciaSolicitanteId: $("#nSol").value, fechaCompromiso: $("#nFecha").value };
+    const v = { etiqueta: $("#nNom").value.trim(), descripcion: $("#nDes").value, tipoDocumentoClave: $("#nTipo").value, categoria: Number($("#nCat").value), instanciaId: $("#nResp").value, instanciaSolicitanteId: $("#nSol").value, fechaCompromiso: $("#nFecha").value,instanciasVinculadasIds:leerInstanciasSeg("newReqRefs"),restringirConsultaReq:$("#newReqRestringir").checked };
     if (!v.etiqueta) { $("#dErr").textContent = "Escribe el nombre del requerimiento."; return Promise.resolve(); }
     if (!v.instanciaId || !v.instanciaSolicitanteId || !v.fechaCompromiso) { $("#dErr").textContent = "Elige las dos instancias y la fecha compromiso."; return Promise.resolve(); }
     return tarea(() => api("REQ_NUEVO", { proyectoId: S.det.proyecto.id, ...v })).then(trasCambio);
@@ -2817,11 +2897,11 @@ function dlgAnotar(id) {
     <label class="f">Anotación<textarea id="dNota" rows="4"></textarea></label>
     ${camposAccionSeguimiento()}
     ${selectorInstanciasSeg("dInstancias")}
-    <label class="check"><input type="checkbox" id="dVis"> Visible para la instancia</label>`,
+    ${consultaSegHTML("dVis")}`,
   () => {
     const accion = datosAccionSeguimiento($("#dlgBody"));
     if (!accion) return;
-    return tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: id, nota: $("#dNota").value, ...accion, instanciasIds: leerInstanciasSeg("dInstancias"), visibleCliente: $("#dVis").checked })).then(trasCambio);
+    return tarea(() => api("ANOTAR", { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: id, nota: $("#dNota").value, ...accion, instanciasIds: leerInstanciasSeg("dInstancias"), ...datosConsultaSeg("dVis") })).then(trasCambio);
   },
   { textoBoton: "Registrar" });
 }
@@ -2937,6 +3017,10 @@ document.addEventListener("click", e => {
     else pintarSegTabla();
     return;
   }
+  const linkSeg=e.target.closest("[data-seg-report]");
+  if(linkSeg){S.tab="seguimiento";location.hash=`#/p/${encodeURIComponent(linkSeg.dataset.segProyecto)}?seg=${encodeURIComponent(linkSeg.dataset.segReport)}&hilo=${linkSeg.dataset.segHiloModo||"0"}`;return;}
+  const hilo=e.target.closest("[data-seg-hilo]");if(hilo){dlgDetalleSeg(hilo.dataset.segHilo,hilo.dataset.segSimple!=="1");return;}
+  const continuar=e.target.closest("[data-seg-continuar]");if(continuar){dlgContinuarSeg(continuar.dataset.segContinuar);return;}
   const sr = e.target.closest("[data-segrel]");
   if (sr) { dlgBandera(sr); return; }
   const filaNota = e.target.closest("tr[data-segdetalle]");
@@ -3073,7 +3157,7 @@ document.addEventListener("click", e => {
     if (cumpleActividad && accion.requiereCumplimiento) { aviso("Registra la acción por separado del cierre de la actividad.", "bad"); return; }
     const datos = { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: $("#segReq").value, nota, ...accion,
       instanciasIds: leerInstanciasSeg("segInstancias"), actividadId, cumpleActividad,
-      ...(S.det.seguimientoPorInstancias ? { alcancePorInstancias: true } : { visibleCliente: $("#segVis").checked }) };
+      ...datosConsultaSeg("segVis") };
     guardar.dataset.guardando = "true";
     guardar.disabled = true;
     tarea(() => api("ANOTAR", datos))
@@ -3136,6 +3220,7 @@ document.addEventListener("change", e => {
     pintarTarjetas();
     return;
   }
+  if(control.id==="segInstFiltro"){S.segInst=control.value;pintarSegTabla();return;}
   if (control.id === "filtroReqRapido") { S.filtroReq = control.value; pintarReqTabla(); return; }
   if (e.target.dataset && e.target.dataset.scol) {
     const on = new Set(S.segCols), id = e.target.dataset.scol;

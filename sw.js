@@ -1,7 +1,7 @@
-// SCaD Gestión · Service worker · v0.15.42
+// SCaD Gestión · Service worker · v0.16.0
 // Páginas: red primero (siempre la versión nueva). Archivos estáticos (logotipos, CSS, JS, video):
 // caché primero y se actualizan en segundo plano. Las llamadas al backend no pasan por aquí.
-const CACHE_NAME = "gestion-v0.15.42";
+const CACHE_NAME = "gestion-v0.16.0";
 const APP_SHELL = ["./", "./index.html"];
 
 self.addEventListener("install", e => {

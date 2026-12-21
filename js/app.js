@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.0
+// SCaD Gestión · App · v0.16.1
+// v0.16.1: inicio a todo el ancho y tarjetas de indicadores compactas.
 // Consulta general REQ/SEG, restricción explícita e hilos de seguimiento; documentos restringidos.
 // v0.15.16: reporte por hitos en cada vista; exportación con revalidación del alcance en el servidor.
 // v0.11.0: banderita roja de relevancia en el registro de seguimiento (marcable por el ADM y el responsable).
@@ -60,7 +61,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.0";
 
-export const VERSION = "GESTION_APP v0.16.0";
+export const VERSION = "GESTION_APP v0.16.1";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -349,6 +350,7 @@ async function tarea(fn, { mensajeOk = "", mensajeCarga = "Procesando solicitud�
 
 // ── Pantallas de acceso ──────────────────────────────────────
 function pantalla(tipo, mensaje = "") {
+  document.querySelector("main")?.classList.remove("inicio");
   ocultarAvisoModo();
   delete document.body.dataset.modo;
   REP_SEG = null;
@@ -412,6 +414,7 @@ async function cargarLista() {
 }
 
 function ruta() {
+  document.querySelector("main")?.classList.remove("inicio");
   const h = location.hash || "";
   const reporte = h === "#/seguimientos";
   document.querySelector("main")?.classList.toggle("ancho", reporte || /^#\/p\//.test(h));
@@ -614,6 +617,7 @@ window.addEventListener("hashchange", () => { if (S.ctx) ruta(); });
 
 // ── Bienvenida (usuario) ─────────────────────────────────────
 function pintarBienvenida() {
+  document.querySelector("main")?.classList.add("inicio");
   const u = usr(), n = nombreMostrar();
   const rol = { DIRECCION: "Dirección", OPERACION: "Operación", INSTANCIA: "Instancia" }[S.modo] || "";
   const foto = urlImagen(u.avatar || u.foto);
@@ -716,6 +720,7 @@ function actualizarAlcancePro(lista = proyectosVisibles()) {
 }
 
 function pintarLista() {
+  document.querySelector("main")?.classList.remove("inicio");
   document.querySelector("main")?.classList.toggle("ancho", configuracionPro.modo !== "tarjetas");
   const P = S.proyectos, M = MODOS[S.modo];
   const filtros = [["TODOS", "Todos"], ...Object.entries(ESTATUS), ["SIN_ASIGNAR", "Sin asignar"]];

@@ -1,4 +1,4 @@
-/* SCaD Gestión · App · v0.4.0 */
+/* SCaD Gestión · App · v0.16.1 */
 :root{
   --ink:#15253d;--muted:#64748b;--line:#e2e8f0;--bg:#f5f7fb;--card:#fff;
   --blue:#2478d2;--cyan:#1fb6d6;--violet:#7654c6;
@@ -879,3 +879,25 @@ body[data-modo] .topbar{background:linear-gradient(90deg,var(--vista-inicio,var(
 .seg-link-hilo{display:inline-flex;align-items:center;justify-content:center;color:#325d8d;padding:4px 6px}
 .seg-nota-abrir{text-align:left;border:0;background:none;color:inherit;padding:0;cursor:pointer;font:inherit}
 .seg-nota-abrir:hover{text-decoration:underline}.seg-consulta{font-size:.85rem}
+
+/* v0.16.1 · Inicio: ancho útil completo y resumen compacto (sólo bienvenida). */
+main.inicio{max-width:none;padding:12px clamp(10px,1.5vw,24px)}
+main.inicio .bien-resumen{padding:10px 12px;margin-bottom:8px}
+main.inicio .bien-fecha{position:static;display:block;text-align:right;margin:0 0 6px;line-height:1.2}
+main.inicio .kpis.con-filtro{grid-template-columns:repeat(5,minmax(0,1fr)) 36px;gap:6px;margin-top:0;align-items:stretch}
+main.inicio .kpi{display:flex;align-items:center;justify-content:center;gap:8px;text-align:left;min-width:0;min-height:54px;padding:7px 9px;border-radius:8px;line-height:1.2}
+main.inicio .kpi b{flex:none;font-size:21px;line-height:1.05;font-variant-numeric:tabular-nums}
+main.inicio .kpi span{display:block;min-width:0;font-size:11px;line-height:1.2;overflow-wrap:anywhere}
+main.inicio .kpi-filtro{width:auto;align-self:stretch;justify-self:stretch}
+main.inicio .kpi-filtro>summary{min-height:44px;border-radius:8px}
+main.inicio .bien-avisos{margin-top:7px}
+main.inicio .bien-sub{margin:10px 0 4px}
+main.inicio .bien-resumen>p.muted{margin:4px 0 6px;font-size:13px;line-height:1.4}
+main.inicio .bien-hoy{margin:0 -12px}
+@media(max-width:760px){
+  main.inicio .kpis.con-filtro{grid-template-columns:repeat(3,minmax(0,1fr))}
+  main.inicio .kpi-filtro{width:44px;justify-self:end}
+}
+@media(max-width:480px){
+  main.inicio .kpis.con-filtro{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

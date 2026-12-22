@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.7
+// SCaD Gestión · App · v0.16.8
+// v0.16.8: adjuntos de seguimiento independientes de los requerimientos.
 // v0.16.7: indicador de proyectos autorizados y ámbito inicial Autorizado + En proceso.
 // v0.16.6: ámbito de proyectos con casillas multiselección y aplicación conjunta.
 // v0.16.5: el ámbito de PROYECTOS gobierna los indicadores y consultas de REQ y SEG en el inicio.
@@ -67,7 +68,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.7";
+export const VERSION = "GESTION_APP v0.16.8";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -2583,6 +2584,7 @@ function vistaSeguimiento() {
   return `${abierto ? `<div class="card compose" id="segNuevo">
       <div class="seg-nuevo-cabecera">
         <button type="button" class="seg-plegar" data-act="plegarSeguimiento" aria-expanded="true" aria-controls="segCampos">Nuevo seguimiento</button>
+        ${S.ctx?.reglas?.cargaSeguimiento && S.ctx?.drive?.conectado ? `<button type="button" class="btn sm" data-act="anotarGeneral" data-adjuntar-al-guardar="1" title="Guardar seguimiento y adjuntar documentos">📎 Adjuntar</button>` : ""}
         <button type="button" id="segGuardar" class="btn act-icon save-icon" data-act="anotarGeneral" title="Guardar seguimiento" aria-label="Guardar seguimiento" disabled>${iconoGuardar}</button>
       </div>
       <div id="segCampos">
@@ -2989,6 +2991,50 @@ function listaHiloSeg(nota){
 function filaHiloSeg(s){
   return `<button type="button" class="seg-hilo-fila" data-seg-hilo="${esc(s.id)}"><span class="muted xs">${esc(fechaHora(s.fechaRegistro))} · ${esc(autorSeg(s))}</span><span>${esc(s.nota||"—")}</span></button>`;
 }
+
+function adjuntosSeguimientoHTML(nota) {
+  if (!S.ctx?.reglas?.cargaSeguimiento) return "";
+  const archivos=nota.archivos||[];
+  let html='<section class="seg-documentos"><div class="row wrap"><h4>Documentos ('+archivos.length+')</h4>';
+  if(nota.puedeAdjuntar && S.ctx?.drive?.conectado)html+='<button type="button" class="btn sm" data-seg-adjuntar="'+esc(nota.id)+'" title="Adjuntar documentos">📎 Adjuntar</button>';
+  html+='</div>';
+  for(const a of archivos)html+='<div class="file"><span class="ico">📄</span><div><b>'+esc(a.nombreOriginal||a.nombre)+'</b><span class="muted xs">'+esc(tamano(a.tamano))+' · '+esc(fecha(a.fechaCarga))+' · '+esc(a.cargadoPorNombre||"")+'</span><span class="muted xs">'+esc(a.nombre)+'</span></div><div class="row wrap"><button class="btn sm" data-ver="'+esc(a.id)+'">Visualizar</button><button class="btn sm" data-descargar="'+esc(a.id)+'">Descargar</button></div></div>';
+  return html+(archivos.length?'':'<p class="muted xs">Sin documentos adjuntos.</p>')+'</section>';
+}
+function dlgAdjuntarSeg(id){
+  const nota=anotacionesSeg().find(s=>s.id===id);
+  if(!nota?.puedeAdjuntar||!S.ctx?.reglas?.cargaSeguimiento||!S.ctx?.drive?.conectado){aviso("No es posible adjuntar documentos a este seguimiento.","bad");return;}
+  const proyectoId=S.det.proyecto.id,vista=S.modo,max=S.ctx.reglas.maxCargaMB||1024;
+  let cola=null,subido=null,procesando=false,confirmados=0;
+  dialogo('<h3>Adjuntar documentos</h3><p class="muted sm">Los archivos se guardarán en la carpeta SEGUIMIENTOS del proyecto.</p><label class="f">Documentos · Hasta '+esc(max)+' MB por archivo<input type="file" id="segFiles" multiple></label><div class="upbar" id="segProg" hidden><span></span></div><p id="segCargaEstado" class="muted sm" role="status"></p>',
+  async ()=>{
+    if(procesando)return;
+    const btn=$('#dlgBody [data-dlg="ok"]'),input=$("#segFiles"),prog=$("#segProg"),estado=$("#segCargaEstado");
+    if(!cola){
+      cola=Array.from(input.files||[]);
+      if(!cola.length||cola.some(f=>!f.size||f.size>max*1048576)){cola=null;aviso("Selecciona documentos no vacíos de hasta "+max+" MB por archivo.","bad");return;}
+    }
+    procesando=true;btn.disabled=true;input.disabled=true;prog.hidden=false;
+    ocupado(true,"Cargando documentos de seguimiento…");
+    try{
+      while(cola.length){
+        const f=cola[0];estado.textContent="Cargando "+f.name+" ("+confirmados+" confirmados)";
+        if(!subido){
+          const prep=await api("SEG_CARGA_PREPARAR",{proyectoId,seguimientoId:id,vista,nombreArchivo:f.name,mimeType:f.type,tamano:f.size});
+          const meta=await subirADrive(prep.uploadUrl,f,pct=>{prog.firstElementChild.style.width=pct+"%";});
+          subido={driveFileId:meta.id,cargaId:prep.cargaId};
+        }
+        await api("SEG_CARGA_CONFIRMAR",{proyectoId,seguimientoId:id,vista,...subido});
+        subido=null;cola.shift();confirmados++;
+      }
+      aviso(confirmados+" documento(s) adjuntado(s).");
+      await abrirProyecto(proyectoId,{silencioso:true});dlgDetalleSeg(id);
+    }catch(e){
+      estado.textContent=confirmados+" confirmado(s); "+cola.length+" pendiente(s). "+(e.message||"No se completó la carga.");
+      aviso(estado.textContent,"bad");btn.textContent="Reintentar pendientes";btn.disabled=false;
+    }finally{procesando=false;ocupado(false);}
+  },{textoBoton:"Subir documentos"});
+}
 function dlgDetalleSeg(id,enHilo=false) {
   const nota = anotacionesSeg().find(s => s.id === id);
   if (!nota) return;
@@ -3009,6 +3055,7 @@ function dlgDetalleSeg(id,enHilo=false) {
       ${nota.requiereCumplimiento ? `<dt>Cumplimiento</dt><dd>${esc(estadoSeguimiento(nota))}</dd>` : ""}
     </dl>
     <h4>Anotación</h4><p class="seg-texto">${esc(nota.nota || "—")}</p>
+    ${adjuntosSeguimientoHTML(nota)}
   </section>`;
   const html=enHilo?`<section class="seg-hilo"><h3>Hilo de seguimiento</h3>${anteriores.map(filaHiloSeg).join("")}${contenido}${posteriores.map(filaHiloSeg).join("")}</section>`:contenido;
   dialogo(html, nota.tipo==="ANOTACION" && nota.requiereCumplimiento && !nota.fechaCumplimiento && nota.puedeActualizar ? async () => {
@@ -3329,6 +3376,7 @@ document.addEventListener("click", e => {
   const linkSeg=e.target.closest("[data-seg-report]");
   if(linkSeg){S.tab="seguimiento";location.hash=`#/p/${encodeURIComponent(linkSeg.dataset.segProyecto)}?seg=${encodeURIComponent(linkSeg.dataset.segReport)}&hilo=${linkSeg.dataset.segHiloModo||"0"}`;return;}
   const hilo=e.target.closest("[data-seg-hilo]");if(hilo){dlgDetalleSeg(hilo.dataset.segHilo,hilo.dataset.segSimple!=="1");return;}
+  const adjuntar=e.target.closest("[data-seg-adjuntar]");if(adjuntar){dlgAdjuntarSeg(adjuntar.dataset.segAdjuntar);return;}
   const continuar=e.target.closest("[data-seg-continuar]");if(continuar){dlgContinuarSeg(continuar.dataset.segContinuar);return;}
   const sr = e.target.closest("[data-segrel]");
   if (sr) { dlgBandera(sr); return; }
@@ -3456,10 +3504,12 @@ document.addEventListener("click", e => {
     const guardar = $("#segGuardar");
     const nota = $("#segNota").value.trim();
     if (guardar.disabled || !nota) return;
+    const adjuntarAlGuardar=d.adjuntarAlGuardar==="1";
     const actividadId = $("#segAct")?.value || "";
     const cumpleActividad = rolApp() !== "CLIENTE" && !!$("#segAct")?.selectedOptions[0]?.dataset.cumplible && $("#segCumple").checked;
     const accion = datosAccionSeguimiento($("#segNuevo"));
     if (!accion) return;
+    if(adjuntarAlGuardar && cumpleActividad){aviso("Guarda el seguimiento sin cerrar la actividad para poder adjuntar documentos.","bad");return;}
     if (cumpleActividad && accion.requiereCumplimiento) { aviso("Registra la acción por separado del cierre de la actividad.", "bad"); return; }
     const datos = { vista: S.modo, proyectoId: S.det.proyecto.id, prqId: $("#segReq").value, nota, ...accion,
       instanciasIds: leerInstanciasSeg("segInstancias"), actividadId, cumpleActividad,
@@ -3467,7 +3517,7 @@ document.addEventListener("click", e => {
     guardar.dataset.guardando = "true";
     guardar.disabled = true;
     tarea(() => api("ANOTAR", datos))
-      .then(async r => { if (r && cumpleActividad) await recargarActividades(); return trasCambio(r); })
+      .then(async r => { if (r && cumpleActividad) await recargarActividades(); await trasCambio(r); if(r?.seguimientoId&&adjuntarAlGuardar)dlgAdjuntarSeg(r.seguimientoId); })
       .finally(() => {
         if (!guardar.isConnected) return;
         delete guardar.dataset.guardando;

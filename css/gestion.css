@@ -884,7 +884,7 @@ body[data-modo] .topbar{background:linear-gradient(90deg,var(--vista-inicio,var(
 main.inicio{max-width:none;padding:12px clamp(10px,1.5vw,24px)}
 main.inicio .bien-resumen{padding:10px 12px;margin-bottom:8px}
 main.inicio .bien-fecha{position:static;display:block;text-align:right;margin:0 0 6px;line-height:1.2}
-.inicio-resumen-menu{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) minmax(0,3fr);border:1px solid var(--line);border-radius:9px;background:linear-gradient(90deg,#1764aa,var(--blue)) top/100% 34px no-repeat}
+.inicio-resumen-menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:9px;background:linear-gradient(90deg,#1764aa,var(--blue)) top/100% 34px no-repeat}
 .inicio-resumen-grupo{min-width:0}
 .inicio-resumen-grupo+ .inicio-resumen-grupo{border-left:2px solid #a9bfd5}
 .inicio-resumen-grupo>header{height:34px;padding:0 9px;display:flex;align-items:center;justify-content:space-between;gap:4px;color:white}
@@ -907,7 +907,7 @@ main.inicio .bien-sub{margin:10px 0 4px}
 main.inicio .bien-resumen>p.muted{margin:4px 0 6px;font-size:13px;line-height:1.4}
 main.inicio .bien-hoy{margin:0 -12px}
 @media(max-width:850px){
-  .inicio-resumen-menu{grid-template-columns:minmax(0,2fr) minmax(0,3fr);background:none;overflow:visible}
+  .inicio-resumen-menu{grid-template-columns:repeat(2,minmax(0,1fr));background:none;overflow:visible}
   .inicio-resumen-grupo>header{background:linear-gradient(90deg,#1764aa,var(--blue))}
   .inicio-resumen-grupo:first-child>header{border-top-left-radius:8px}
   .inicio-resumen-grupo:nth-child(2)>header{border-top-right-radius:8px}

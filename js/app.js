@@ -1,5 +1,5 @@
-// SCaD Gestión · App · v0.16.8
-// v0.16.8: adjuntos de seguimiento independientes de los requerimientos.
+// SCaD Gestión · App · v0.16.9
+// v0.16.9: adjuntos de seguimiento independientes de los requerimientos.
 // v0.16.7: indicador de proyectos autorizados y ámbito inicial Autorizado + En proceso.
 // v0.16.6: ámbito de proyectos con casillas multiselección y aplicación conjunta.
 // v0.16.5: el ámbito de PROYECTOS gobierna los indicadores y consultas de REQ y SEG en el inicio.
@@ -56,7 +56,7 @@ import {
 
 import { alcanceFormulario, leerAlcance, alcanceTexto } from "./programacionAlcance.js?v=0.14.0";
 
-import { minutaEditorHtml, leerMinuta, conectarMinutaEditor, exportarActividadPdf } from "./actividadMinuta.js?v=0.15.25";
+import { minutaEditorHtml, leerMinuta, conectarMinutaEditor, exportarActividadPdf } from "./actividadMinuta.js?v=0.16.9";
 
 import { asistenciaHtml, conectarAsistencia } from "./actividadAsistencia.js?v=0.15.25";
 import { iconoGuardar, iconoEditar, iconoEliminar, iconoPdf, iconoGoogle, marcaCal, vigilarGuardado } from "./accionesUi.js?v=0.15.6";
@@ -68,7 +68,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.8";
+export const VERSION = "GESTION_APP v0.16.9";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -2735,6 +2735,36 @@ function vistaAgenda() {
     ${listaHtml(L, "Sin actividades para este proyecto.")}`;
 }
 
+
+async function cargarMinutaDocs(a,area){
+  area.innerHTML='<h4>Documentos de la minuta</h4><p class="muted xs">Consultando documentos…</p>';
+  try{
+    const r=await api('MIN_DOC_LISTAR',{actividadId:a.id});if(!area.isConnected)return;
+    a.archivosMinuta=r.archivos||[];
+    area.innerHTML='<h4>Documentos de la minuta</h4>'+a.archivosMinuta.map(f=>'<div class="row wrap"><span style="flex:1;overflow-wrap:anywhere">'+esc(f.nombreOriginal||f.nombre)+'<br><small class="muted">'+esc(f.nombre)+'</small></span><button class="btn" data-ver="'+esc(f.id)+'">Ver</button><button class="btn" data-descargar="'+esc(f.id)+'">Descargar</button></div>').join('')+(a.archivosMinuta.length?'':'<p class="muted xs">Sin documentos adjuntos.</p>');
+    if(!r.puedeAdjuntar||!puedeEditar(a))return;
+    if(!r.configurado){area.insertAdjacentHTML('beforeend','<p class="muted xs">Configura la carpeta Drive de Programación en el panel.</p>');return;}
+    area.insertAdjacentHTML('beforeend','<label class="f">Documentos · Hasta 1 GB por archivo<input type="file" multiple></label><button class="btn" type="button">Adjuntar documentos</button><div class="upbar" hidden><span></span></div><p class="muted xs" role="status"></p>');
+    const input=area.querySelector('input'),btn=input.closest('label').nextElementSibling,progress=area.querySelector('.upbar'),status=area.querySelector('[role=status]');
+    let cola=null,subido=null,procesando=false;
+    btn.onclick=async()=>{
+      if(procesando)return;
+      if(!cola){cola=Array.from(input.files||[]);if(!cola.length||cola.some(f=>!f.size||f.size>1073741824)){cola=null;status.textContent='Selecciona documentos de hasta 1 GB.';return;}}
+      procesando=true;btn.disabled=true;input.disabled=true;progress.hidden=false;ocupado(true,'Cargando documentos de minuta…');
+      const bloqueados=Array.from($('#dlg').querySelectorAll('button')).filter(b=>!b.disabled);bloqueados.forEach(b=>b.disabled=true);
+      try{
+        while(cola.length){
+          const f=cola[0];status.textContent='Cargando '+f.name;
+          if(!subido){const prep=await api('MIN_CARGA_PREPARAR',{actividadId:a.id,nombreArchivo:f.name,mimeType:f.type,tamano:f.size});const meta=await subirADrive(prep.uploadUrl,f,n=>progress.firstElementChild.style.width=n+'%');subido={cargaId:prep.cargaId,driveFileId:meta.id};}
+          await api('MIN_CARGA_CONFIRMAR',{actividadId:a.id,...subido});subido=null;cola.shift();
+        }
+        await cargarMinutaDocs(a,area);aviso('Documentos adjuntados a la minuta.');
+      }catch(e){status.textContent=e.message+' · '+cola.length+' pendiente(s)';btn.textContent='Reintentar pendientes';btn.disabled=false;}
+      finally{procesando=false;ocupado(false);bloqueados.forEach(b=>{if(b.isConnected)b.disabled=false;});}
+    };
+  }catch(e){if(area.isConnected)area.textContent='Documentos de la minuta: '+e.message;}
+}
+
 function dlgActividad(id, fechaOcurrencia = "") {
   const a = buscarActividad(id, fechaOcurrencia);
   if (!a) { aviso("La actividad ya no está disponible.", "bad"); return; }
@@ -2774,6 +2804,7 @@ function dlgActividad(id, fechaOcurrencia = "") {
 
     ${asistenciaHtml(puedeEditar(a))}
     ${minutaEditorHtml(a.minuta, puedeEditar(a))}
+    <section id="minutaDocs"></section>
     ${a.minutaFecha ? `<p class="muted xs">Último guardado: ${esc(fechaHora(a.minutaFecha))}${a.minutaPorNombre ? ` · ${esc(a.minutaPorNombre)}` : ""}</p>` : ""}
     ${cumplida(a) ? `<p class="muted xs">Actividad cerrada: sólo consulta y exportación PDF.</p>` : `<p class="muted xs">Marcar cumplida guarda la minuta y cierra la actividad. Después nadie podrá modificarla ni eliminarla.</p>`}
     `, null, { textoCerrar: "Cerrar" });
@@ -2781,7 +2812,8 @@ function dlgActividad(id, fechaOcurrencia = "") {
   conectarAsistencia($("#dlgBody"), a, a.minuta, {
     editable: puedeEditar(a), cerrada: cumplida(a), usuarios: usuariosAsistencia()
   });
-  $("#dlgBody [data-act-pdf]").onclick = () => tarea(() => exportarActividadPdf(a, S.ctx?.eo?.nombre || S.ctx?.enteOperador?.nombre || ""));
+  cargarMinutaDocs(a,$("#minutaDocs"));
+  $("#dlgBody [data-act-pdf]").onclick = () => tarea(async () => {a.archivosMinuta=(await api("MIN_DOC_LISTAR",{actividadId:a.id})).archivos;return exportarActividadPdf(a, S.ctx?.eo?.nombre || S.ctx?.enteOperador?.nombre || "");});
   $("#dlg").classList.add("actividad");
   const guardarMinuta = $("#dlgBody [data-act-minuta]");
   const refrescarGuardado = vigilarGuardado($("#dlgBody"), guardarMinuta, () => JSON.stringify(leerMinuta($("#dlgBody"))));

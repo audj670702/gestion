@@ -1018,3 +1018,46 @@ main.inicio .inicio-ambito-fila .bien-fecha{margin:0 0 0 auto;line-height:1.2}
 #prgCuerpo .prg-tabla-actividad{background:none;border:0;padding:0;text-align:left;color:var(--blue);font:inherit;font-weight:600;cursor:pointer}
 @media(max-width:650px){#prgNavegacion .prg-periodo{flex:0 0 100%}#prgNavegacion .prg-mes-rotulo{flex:1 1 100%}#prgNavegacion .prg-mes-acciones{margin-left:auto}.prg-controles .prg-herramientas{flex-wrap:nowrap}}
 @media(max-width:560px){#prgCuerpo .prg-cal-mes .prg-dia{height:94px;padding:2px;gap:2px;border-radius:7px}#prgCuerpo .prg-cal-mes .prg-ev{padding:3px 2px;border-left-width:2px}#prgCuerpo .prg-cal-mes .prg-ev b{font-size:9px}#prgCuerpo .prg-mas{font-size:9px;padding:0}#prgCuerpo .prg-dia-cab{gap:0}#prgCuerpo .prg-seleccionar-dia,#prgCuerpo .prg-dia-programar{min-width:16px;padding:0}.prg-vistas button{gap:4px;font-size:11px}.prg-vistas svg{width:14px;height:14px}}
+
+/* PROGRAMACIÓN v0.16.11 — filtros de consulta, aislados del formulario de actividad. */
+.prg-controles.prg-consulta{gap:9px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.prg-consulta .prg-resumen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;background:transparent;padding:0}
+.prg-consulta .prg-resumen-op{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:48px;padding:5px 4px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--muted);cursor:pointer;font:inherit}
+.prg-consulta .prg-resumen-op b{font-size:17px;color:var(--blue);line-height:1.15}
+.prg-consulta .prg-resumen-op.pendientes b{color:var(--bad)}
+.prg-consulta .prg-resumen-op span{font-size:11px;line-height:1.2;text-align:center;white-space:normal}
+.prg-consulta .prg-resumen-op.on{background:#eaf3ff;border-color:var(--blue);color:var(--ink);font-weight:650}
+.prg-consulta .prg-herramientas{display:flex;align-items:center;flex-wrap:nowrap;gap:7px}
+.prg-consulta .prg-busqueda{flex:1}
+.prg-consulta .prg-filtros-btn,.prg-consulta .prg-limpiar-global{min-height:34px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:4px 8px;font-size:11px;white-space:nowrap}
+.prg-consulta .prg-limpiar-global{color:var(--blue);border-color:transparent;background:transparent}
+.prg-consulta .prg-limpiar-global:hover{background:#eaf3ff}
+.prg-consulta .prg-limpiar-global svg{width:15px;height:15px;flex:none}
+.prg-consulta .prg-flecha,.prg-consulta .prg-multi summary i{width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:-3px;flex:none}
+.prg-consulta [aria-expanded=true] .prg-flecha,.prg-consulta .prg-multi[open] summary i{transform:rotate(225deg);margin-top:3px}
+.prg-consulta #prgFiltros{border-top:1px solid var(--line);padding-top:8px}
+.prg-consulta #prgFiltros[hidden],.prg-consulta #prgRango[hidden],.prg-consulta #prgFechaError[hidden],.prg-consulta [data-prg-opcion][hidden]{display:none!important}
+.prg-consulta #prgCampos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.prg-consulta .prg-campo-filtro{min-width:0;display:grid;align-content:start;gap:4px;position:relative}
+.prg-consulta .prg-filtro-label{font-size:11px;color:var(--navy);font-weight:600}
+.prg-consulta .prg-multi{min-width:0;position:relative}
+.prg-consulta .prg-multi summary,.prg-consulta .prg-campo-filtro select,.prg-consulta .prg-campo-filtro input[type=date]{width:100%;min-width:0;min-height:34px;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--surface,#fff);color:var(--ink);font:inherit;font-size:12px;box-sizing:border-box}
+.prg-consulta .prg-multi summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer}
+.prg-consulta .prg-multi summary::-webkit-details-marker{display:none}
+.prg-consulta .prg-multi summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prg-consulta .prg-multi.activo summary,.prg-consulta .prg-multi[open] summary{border-color:var(--blue);background:#f3f8ff}
+.prg-consulta .prg-multi-pop{position:absolute;z-index:25;top:calc(100% + 4px);left:0;min-width:100%;width:280px;max-width:calc(100vw - 44px);box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px #132c4c26;padding:6px;display:grid;gap:5px}
+.prg-consulta .prg-campo-filtro:nth-child(3n) .prg-multi-pop{left:auto;right:0}
+.prg-consulta .prg-multi-tools{display:flex;border-bottom:1px solid var(--line);padding-bottom:4px}
+.prg-consulta .prg-multi-tools button{border:0;background:transparent;color:var(--blue);font:inherit;font-size:11px;font-weight:650;cursor:pointer;padding:5px}
+.prg-consulta .prg-multi-pop input[type=search]{min-width:0;width:100%;box-sizing:border-box;padding:7px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:12px}
+.prg-consulta .prg-multi-opciones{max-height:210px;overflow:auto}
+.prg-consulta .prg-multi-opciones label{display:flex;align-items:flex-start;gap:7px;padding:7px 5px;border-radius:4px;font-size:12px;line-height:1.3;cursor:pointer;overflow-wrap:anywhere}
+.prg-consulta .prg-multi-opciones label:hover{background:#eaf3ff}
+.prg-consulta .prg-multi-opciones input[type=checkbox]{flex:none;accent-color:var(--blue);width:15px;height:15px;margin:0}
+.prg-consulta .prg-sin-opciones{display:block;padding:6px;color:var(--muted);font-size:11px}
+.prg-consulta .prg-rango{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.prg-consulta #prgFechaError{grid-column:1/-1;color:var(--bad);font-size:12px}
+.prg-consulta :is(button,summary,select,input):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:650px){.prg-consulta #prgCampos{grid-template-columns:repeat(2,minmax(0,1fr))}.prg-consulta .prg-campo-filtro:nth-child(3n) .prg-multi-pop{left:0;right:auto}.prg-consulta .prg-campo-filtro:nth-child(2n) .prg-multi-pop{left:auto;right:0}}
+@media(max-width:480px){.prg-consulta .prg-herramientas{display:grid;grid-template-columns:1fr 1fr;gap:5px}.prg-consulta .prg-busqueda{grid-column:1/-1}.prg-consulta .prg-filtros-btn,.prg-consulta .prg-limpiar-global{width:100%}.prg-consulta .prg-resumen-op b{font-size:15px}.prg-consulta .prg-resumen-op span{font-size:10px}}

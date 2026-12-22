@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.10
+// SCaD Gestión · App · v0.16.11
+// v0.16.11: filtros múltiples, período, resumen y limpieza global en Programación.
 // v0.16.10: presentación de Programación; sin cambios en acciones, permisos ni backend.
 // v0.16.9: adjuntos de minuta independientes de los proyectos; conserva adjuntos SEG.
 // v0.16.7: indicador de proyectos autorizados y ámbito inicial Autorizado + En proceso.
@@ -53,7 +54,7 @@ import { documentoLegal } from "./legal.js";
 import {
   abrirProgramacion, repintarProgramacion, setContexto, actividades, buscarActividad, idDe, listaHtml, deHoy,
   inicio, fin, hora, titulo, tipoDe, lugar, detalle, todoDia, origenDe, cumplida, programada, sinCumplir, colorDe
-} from "./programacion.js?v=0.16.10";
+} from "./programacion.js?v=0.16.11";
 
 import { alcanceFormulario, leerAlcance, alcanceTexto } from "./programacionAlcance.js?v=0.14.0";
 
@@ -69,7 +70,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.10";
+export const VERSION = "GESTION_APP v0.16.11";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {

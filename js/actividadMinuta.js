@@ -91,6 +91,9 @@ export async function exportarActividadPdf(a,eo='') {
     }
     y+=7;
   }
+  y+=4;texto('DOCUMENTOS ADJUNTOS',12,true);
+  if(!(a.archivosMinuta||[]).length)texto('Sin documentos adjuntos.',10,false,[116,128,150]);
+  for(const f of a.archivosMinuta||[])texto((f.nombreOriginal||f.nombre)+' · '+f.nombre+' · '+(f.tamano/1048576).toFixed(2)+' MB');
   for(let i=1;i<=doc.getNumberOfPages();i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(116,128,150);doc.text(`${cerrada?'Cumplida y cerrada':'Pendiente y abierta'} · ${i}/${doc.getNumberOfPages()}`,m,287);doc.text('SCaD GESTIÓN',192,287,{align:'right'});}
   doc.save(`Actividad_${String(a.titulo||'minuta').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9_-]/gi,'_').slice(0,80)}.pdf`);
 }

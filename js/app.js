@@ -1,5 +1,5 @@
 // SCaD Gestión · App · v0.16.9
-// v0.16.9: adjuntos de seguimiento independientes de los requerimientos.
+// v0.16.9: adjuntos de minuta independientes de los proyectos; conserva adjuntos SEG.
 // v0.16.7: indicador de proyectos autorizados y ámbito inicial Autorizado + En proceso.
 // v0.16.6: ámbito de proyectos con casillas multiselección y aplicación conjunta.
 // v0.16.5: el ámbito de PROYECTOS gobierna los indicadores y consultas de REQ y SEG en el inicio.
@@ -2750,7 +2750,7 @@ async function cargarMinutaDocs(a,area){
     btn.onclick=async()=>{
       if(procesando)return;
       if(!cola){cola=Array.from(input.files||[]);if(!cola.length||cola.some(f=>!f.size||f.size>1073741824)){cola=null;status.textContent='Selecciona documentos de hasta 1 GB.';return;}}
-      procesando=true;btn.disabled=true;input.disabled=true;progress.hidden=false;ocupado(true,'Cargando documentos de minuta…');
+      procesando=true;area.dataset.cargando='true';btn.disabled=true;input.disabled=true;progress.hidden=false;ocupado(true,'Cargando documentos de minuta…');
       const bloqueados=Array.from($('#dlg').querySelectorAll('button')).filter(b=>!b.disabled);bloqueados.forEach(b=>b.disabled=true);
       try{
         while(cola.length){
@@ -2760,7 +2760,7 @@ async function cargarMinutaDocs(a,area){
         }
         await cargarMinutaDocs(a,area);aviso('Documentos adjuntados a la minuta.');
       }catch(e){status.textContent=e.message+' · '+cola.length+' pendiente(s)';btn.textContent='Reintentar pendientes';btn.disabled=false;}
-      finally{procesando=false;ocupado(false);bloqueados.forEach(b=>{if(b.isConnected)b.disabled=false;});}
+      finally{procesando=false;delete area.dataset.cargando;ocupado(false);bloqueados.forEach(b=>{if(b.isConnected)b.disabled=false;});}
     };
   }catch(e){if(area.isConnected)area.textContent='Documentos de la minuta: '+e.message;}
 }
@@ -2895,6 +2895,7 @@ function dlgCumplir(a, minuta = a.minuta) {
   dialogo(`<h3>Marcar cumplida</h3><p class="muted">${esc(titulo(a))} · ${esc(fechaCorta(a))}</p>
     ${asistenciaHtml(true)}
     ${minutaEditorHtml(minuta, true)}
+    <section id="minutaDocs"></section>
     <p class="am-cierre">Al confirmar, se guarda esta minuta y la actividad queda cumplida y cerrada. Nadie podrá modificarla ni eliminarla, incluido el administrador.</p>`,
   async () => {
     const boton = $('#dlgBody [data-dlg="ok"]');
@@ -2906,6 +2907,7 @@ function dlgCumplir(a, minuta = a.minuta) {
   }, { textoBoton: "Guardar y marcar cumplida" });
   conectarMinutaEditor($("#dlgBody"));
   conectarAsistencia($("#dlgBody"), a, minuta, { editable: true, usuarios: usuariosAsistencia() });
+  cargarMinutaDocs(a,$("#minutaDocs"));
 }
 
 const hhmm = d => isNaN(d) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -3655,6 +3657,7 @@ document.addEventListener("keydown", e => {
   }
   cerrarMenu(true);
 });
+$("#dlg").addEventListener("cancel",e=>{if($("#minutaDocs")?.dataset.cargando)e.preventDefault();});
 $("#dlg").addEventListener("close", () => { alEnviar = null; $("#dlgBody video")?.pause(); });
 
 if ("serviceWorker" in navigator) {

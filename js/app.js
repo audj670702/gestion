@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.6
+// SCaD Gestión · App · v0.16.7
+// v0.16.7: indicador de proyectos autorizados y ámbito inicial Autorizado + En proceso.
 // v0.16.6: ámbito de proyectos con casillas multiselección y aplicación conjunta.
 // v0.16.5: el ámbito de PROYECTOS gobierna los indicadores y consultas de REQ y SEG en el inicio.
 // v0.16.4: consultas del resumen inicial en la misma pantalla, menú persistente y retorno al resumen.
@@ -66,7 +67,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.6";
+export const VERSION = "GESTION_APP v0.16.7";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -98,7 +99,8 @@ const tamano = b => b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1,
 const S = { indMin: false, segQ: "", segBandera: "", segInst:"", segCols: ["bandera", "fecha", "autor", "ref", "instancias", "estado", "hilo", "nota"], ctx: null, modo: null, proyectos: [], estatus: "TODOS", resumen: "proyectos", q: "", tipo: "", det: null, tab: "checklist", filtroReq: "TODOS", reqQ: "", reqF: { estado: "", inst: "", cat: "", venc: "", bandera: "" }, reqCols: ["folio", "bandera", "etiqueta", "instancia", "categoria", "compromiso", "estado", "semaforo"], reqSel: null };
 
 let consultaInicio = null;
-let ambitoInicio = "EN_PROCESO", contextoAmbitoInicio = "", revisionResumenInicio = 0;
+const AMBITO_INICIO_PREDETERMINADO = "AUTORIZADO|EN_PROCESO";
+let ambitoInicio = AMBITO_INICIO_PREDETERMINADO, contextoAmbitoInicio = "", revisionResumenInicio = 0;
 
 const ins = id => (S.ctx?.instancias || []).find(i => i.id === id) || null;
 const insEtq = id => { const i = ins(id); return i ? (i.siglas || i.nombre) : ""; };
@@ -696,6 +698,7 @@ function resumenProyectos(desdeInicio = false) {
   const suma = k => sumaReqInicio(desdeInicio ? proyectosAmbitoInicio() : P, k);
   const indicadores = [
     ["proyectos", "Proyectos", P.length, ""],
+    ...(desdeInicio ? [["autorizados", "Proyectos autorizados", P.filter(p => claveEstatus(p) === "AUTORIZADO").length, ""]] : []),
     ["enProceso", "Proyectos en proceso", P.filter(p => claveEstatus(p) === "EN_PROCESO").length, ""],
     ["entregados", "Requerimientos por revisar", suma("entregados"), "warn"],
     ["vencidos", "Requerimientos vencidos", suma("vencidos"), "bad"],
@@ -743,12 +746,16 @@ function prioridadesSeguimiento(s, hoy = fechaSeguimiento(new Date().toISOString
 }
 function resumenInicioHTML(indicadores, filtro) {
   const dias = S.ctx.reglas?.diasRiesgo || 3;
-  const etiquetas = ["Total", "En proceso", "Por revisar", "Vencidos", `Vencen en ${dias} días`];
-  const kpi = ([clave, etiqueta, total, clase], i) => `<button type="button" class="kpi ${clase}" ${clave === "enProceso" ? 'data-proestatus="EN_PROCESO"' : `data-resumen="${clave}"`} ${i >= 2 ? `data-inicio-req="${clave}"` : ""} aria-label="${esc(etiqueta)}: ${total}" aria-pressed="false" aria-controls="inicioConsulta"><b>${total}</b><span>${etiquetas[i]}</span></button>`;
+  const etiquetas = { proyectos: "Total", autorizados: "Autorizados", enProceso: "En proceso", entregados: "Por revisar", vencidos: "Vencidos", porVencer: `Vencen en ${dias} días` };
+  const kpi = ([clave, etiqueta, total, clase]) => {
+    const estatus = { autorizados: "AUTORIZADO", enProceso: "EN_PROCESO" }[clave];
+    const esReq = ["entregados", "vencidos", "porVencer"].includes(clave);
+    return `<button type="button" class="kpi ${clase}" ${estatus ? `data-proestatus="${estatus}"` : `data-resumen="${clave}"`} ${esReq ? `data-inicio-req="${clave}"` : ""} aria-label="${esc(etiqueta)}: ${total}" aria-pressed="false" aria-controls="inicioConsulta"><b>${total}</b><span>${etiquetas[clave]}</span></button>`;
+  };
   const seg = PRIORIDADES_SEG.map(([clave, etiqueta, clase]) => `<button type="button" class="kpi ${clase}" data-seg-prioridad-inicio="${clave}" aria-pressed="false" aria-controls="inicioConsulta" disabled title="${clave === "atencion" ? "Bandera Atención sin cumplimiento confirmado" : clave === "criticos" ? "Bandera Dificultad sin cumplimiento confirmado" : `Acciones pendientes con compromiso desde hoy hasta ${diasRiesgoSeg()} días`}"><b data-inicio-seg-total="${clave}">…</b><span>${etiqueta}</span></button>`).join("");
   return `<div class="inicio-ambito-fila"><span class="inicio-ambito" role="status">Ámbito: <strong data-inicio-ambito>${esc(textoAmbitoInicio())}</strong></span>${botonCerrarInicio()}</div><div class="inicio-resumen-menu" aria-label="Resumen operativo">
-    <section class="inicio-resumen-grupo" aria-labelledby="inicio-pry-titulo"><header><h3 id="inicio-pry-titulo">PROYECTOS</h3>${filtro}</header><div class="inicio-resumen-datos">${indicadores.slice(0,2).map(kpi).join("")}</div></section>
-    <section class="inicio-resumen-grupo" aria-labelledby="inicio-req-titulo"><header><h3 id="inicio-req-titulo">REQUERIMIENTOS</h3></header><div class="inicio-resumen-datos">${indicadores.slice(2).map((v,i)=>kpi(v,i+2)).join("")}</div></section>
+    <section class="inicio-resumen-grupo" aria-labelledby="inicio-pry-titulo"><header><h3 id="inicio-pry-titulo">PROYECTOS</h3>${filtro}</header><div class="inicio-resumen-datos">${indicadores.slice(0,3).map(kpi).join("")}</div></section>
+    <section class="inicio-resumen-grupo" aria-labelledby="inicio-req-titulo"><header><h3 id="inicio-req-titulo">REQUERIMIENTOS</h3></header><div class="inicio-resumen-datos">${indicadores.slice(3).map(kpi).join("")}</div></section>
     <section class="inicio-resumen-grupo" aria-labelledby="inicio-seg-titulo" data-inicio-seg><header><h3 id="inicio-seg-titulo">SEGUIMIENTOS</h3></header><div class="inicio-resumen-datos" aria-busy="true">${seg}</div></section>
   </div><div class="inicio-seg-estado muted xs" data-inicio-seg-estado role="status" hidden>No se pudieron consultar los seguimientos. <button type="button" class="btn ghost xs" data-inicio-seg-reintentar>Reintentar</button></div>`;
 }
@@ -804,7 +811,7 @@ function restablecerConsultaInicio() {
 }
 function restablecerAmbitoInicio() {
   restablecerConsultaInicio();
-  ambitoInicio = "EN_PROCESO";
+  ambitoInicio = AMBITO_INICIO_PREDETERMINADO;
   contextoAmbitoInicio = "";
   revisionResumenInicio++;
 }
@@ -864,7 +871,10 @@ function marcarConsultaInicio() {
   if (!menu) return;
   for (const b of menu.querySelectorAll("button[data-resumen],button[data-proestatus],button[data-seg-prioridad-inicio]")) {
     const criterio = criterioInicio(b);
-    b.setAttribute("aria-pressed", String(criterio?.campo === "ambito" ? ambitoInicio === criterio.valor : mismoCriterioInicio(consultaInicio, criterio)));
+    const seleccionado = criterio?.campo === "ambito"
+      ? (criterio.valor === "TODOS" ? ambitoInicio === "TODOS" : ambitoInicio !== "TODOS" && estatusEnAmbito(ambitoInicio, criterio.valor))
+      : mismoCriterioInicio(consultaInicio, criterio);
+    b.setAttribute("aria-pressed", String(seleccionado));
   }
   const filtro = menu.querySelector(".kpi-filtro");
   if (filtro) {

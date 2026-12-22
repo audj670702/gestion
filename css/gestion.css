@@ -966,3 +966,55 @@ main.inicio .inicio-ambito-fila .bien-fecha{margin:0 0 0 auto;line-height:1.2}
 .inicio-resumen-menu .kpi-estatus .kpi-aplicar-ambito:enabled:hover{background:#1764aa}
 .inicio-resumen-menu .kpi-estatus .kpi-aplicar-ambito:disabled{cursor:default}
 .inicio-ambito{max-width:100%;overflow-wrap:anywhere}
+
+/* PROGRAMACIÓN · v0.16.10 · Únicamente presentación de la pantalla principal. */
+.prg-hero>.row{gap:8px}
+.prg-hero h1{flex:1;min-width:0}
+.prg-hero .gcal-menu{margin-inline-start:0}
+.prg-hero [data-programar]{white-space:nowrap}
+.prg-vistas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:3px;gap:3px;background:var(--blue);border-radius:9px;margin:6px 0 8px}
+.prg-vistas button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:34px;border:0;border-radius:6px;background:transparent;color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.prg-vistas svg{width:16px;height:16px;flex:none}
+.prg-vistas button.on{background:#fff;color:var(--blue)}
+.prg-vistas button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.prg-controles{border-top:1px solid var(--line);padding:8px;gap:7px;margin:6px 0 10px}
+.prg-controles #prgFiltros{display:grid;gap:7px}
+.prg-controles #prgFiltros[hidden],.prg-controles #prgLimpiar[hidden],#prgNavegacion[hidden]{display:none}
+.prg-controles .prg-origen{flex-wrap:wrap}
+.prg-filtros-btn{flex:none;min-height:34px;white-space:nowrap;color:var(--blue)}
+.prg-filtros-btn[aria-expanded=true]{background:#eaf3ff;border-color:var(--blue)}
+#prgNavegacion .prg-mes{margin:8px 0;gap:8px}
+.prg-periodo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#eaf2fc;padding:3px;border-radius:8px;min-width:160px}
+.prg-periodo button{border:0;background:transparent;color:var(--ink);font:inherit;font-size:12px;padding:6px 9px;border-radius:5px;cursor:pointer}
+.prg-periodo button.on{background:#fff;color:var(--blue);font-weight:650;box-shadow:0 1px 3px #19365e20}
+#prgNavegacion .prg-mes-rotulo{flex:1;justify-content:center;min-width:0}
+#prgNavegacion .prg-mes-rotulo strong{min-width:0;flex:1;font-size:13px}
+#prgNavegacion .prg-mes-acciones{flex:none}
+#prgCuerpo .prg-calendario .prg-dia{position:relative}
+#prgCuerpo .prg-cal-mes .prg-dia{height:128px;min-height:0;overflow:hidden}
+#prgCuerpo .prg-cal-mes .prg-dia.vacio{pointer-events:none}
+#prgCuerpo .prg-dia.seleccion{outline:2px dashed var(--blue);outline-offset:-3px}
+#prgCuerpo .prg-dia.hoy{background:#f0f6ff}
+#prgCuerpo .prg-dia-cab{display:flex;align-items:center;justify-content:space-between;gap:2px;min-height:19px}
+#prgCuerpo .prg-seleccionar-dia{position:relative;z-index:2;min-width:20px;min-height:20px;border:0;border-radius:4px;background:transparent;text-align:left;padding:0 3px;cursor:pointer}
+#prgCuerpo .prg-seleccionar-dia[aria-pressed=true]{background:#e0edfc;color:var(--blue)}
+#prgCuerpo .prg-dia-programar{min-width:20px;min-height:20px;justify-content:center;padding:0}
+#prgCuerpo .prg-ev{position:relative;z-index:1;flex:none}
+#prgCuerpo .prg-mas{position:relative;z-index:2;align-self:start;max-width:100%;white-space:nowrap;overflow:hidden;border:0;background:transparent;color:var(--blue);font:inherit;font-size:10px;font-weight:650;cursor:pointer;padding:1px 3px}
+#prgCuerpo .prg-cal-semana{overflow-x:auto}
+#prgCuerpo .prg-cal-semana .prg-grid,#prgCuerpo .prg-cal-semana .prg-sem{min-width:660px}
+#prgCuerpo .prg-cal-semana .prg-dia{min-height:170px}
+#prgCuerpo .prg-cal-semana .prg-ev b{white-space:normal;overflow-wrap:anywhere}
+#prgCuerpo .prg-cal-semana .prg-ev small{display:block}
+#prgCuerpo .prg-detalle-dia{margin-top:12px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px}
+#prgCuerpo .prg-detalle-cab{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:13px;text-transform:capitalize}
+#prgCuerpo .prg-detalle-dia .prg-copy b,#prgCuerpo .prg-detalle-dia .prg-copy span{white-space:normal;overflow-wrap:anywhere}
+#prgCuerpo .prg-tabla-wrap{overflow-x:auto;border:1px solid var(--line);background:var(--card);border-radius:10px}
+#prgCuerpo .prg-tabla{border-collapse:collapse;width:100%;min-width:480px;font-size:12px;text-align:left}
+#prgCuerpo .prg-tabla :is(th,td){padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+#prgCuerpo .prg-tabla th{background:#eaf2fc;color:var(--navy)}
+#prgCuerpo .prg-tabla td:first-child{white-space:nowrap}
+#prgCuerpo .prg-tabla small{display:block;color:var(--muted)}
+#prgCuerpo .prg-tabla-actividad{background:none;border:0;padding:0;text-align:left;color:var(--blue);font:inherit;font-weight:600;cursor:pointer}
+@media(max-width:650px){#prgNavegacion .prg-periodo{flex:0 0 100%}#prgNavegacion .prg-mes-rotulo{flex:1 1 100%}#prgNavegacion .prg-mes-acciones{margin-left:auto}.prg-controles .prg-herramientas{flex-wrap:nowrap}}
+@media(max-width:560px){#prgCuerpo .prg-cal-mes .prg-dia{height:94px;padding:2px;gap:2px;border-radius:7px}#prgCuerpo .prg-cal-mes .prg-ev{padding:3px 2px;border-left-width:2px}#prgCuerpo .prg-cal-mes .prg-ev b{font-size:9px}#prgCuerpo .prg-mas{font-size:9px;padding:0}#prgCuerpo .prg-dia-cab{gap:0}#prgCuerpo .prg-seleccionar-dia,#prgCuerpo .prg-dia-programar{min-width:16px;padding:0}.prg-vistas button{gap:4px;font-size:11px}.prg-vistas svg{width:14px;height:14px}}

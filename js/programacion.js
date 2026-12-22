@@ -1,5 +1,5 @@
 import { alcanceTexto } from "./programacionAlcance.js?v=0.14.0";
-// SCaD Gestión · Programación · v0.6.1 (presentación y vistas temporales)
+// SCaD Gestión · Programación · v0.6.2 (filtros de consulta unificados)
 // Modelo NEXUS (schedule.js) extendido, compatible hacia atrás:
 //   origen  ADM (requerida, la captura el ADM)  |  USUARIO (propia del colaborador, ligada a un proyecto)
 //   estado  PROGRAMADA | CUMPLIDA   (sin estado = sólo informativa, como en NEXUS)
@@ -10,8 +10,8 @@ let ctx = null;
 let vista = "calendario";
 let periodo = "mes";
 let filtrosAbiertos = false;
-let tipo = "TODAS";
-let origen = "TODAS";
+let seleccionFiltros = {origen:new Set(),tipo:new Set(),proyecto:new Set(),participante:new Set(),visibilidad:new Set()};
+let resumenActivo="todas", filtroFecha="todas", desde="", hasta="";
 let q = "";
 let cursor = new Date();
 const fechaLocal = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -20,7 +20,7 @@ const lunesDe = d => sumaDias(d,-((d.getDay()+6)%7));
 const fechaDeClave = k => { const [y,m,d]=k.split("-").map(Number); return new Date(y,m-1,d); };
 let caja = null;
 let opciones = {};
-let proyectoFiltro='', participanteFiltro='', visibilidadFiltro='';
+let firmaFiltros='';
 let destino = '';
 const iconos = {
  calendario:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 11h18M7 15h2M13 15h2"/>',
@@ -37,13 +37,12 @@ const icono = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 function proximaActividad(L, ahora = new Date()) {
   return L.filter(a => !cumplida(a) && inicio(a).getTime() >= ahora.getTime()).sort((a,b) => inicio(a)-inicio(b))[0] || null;
 }
-function datosResumen(L, ahora = new Date()) {
-  return { total: L.length, mes: L.filter(a => { const d=inicio(a);return d.getFullYear()===cursor.getFullYear() && d.getMonth()===cursor.getMonth(); }).length,
-    hoy: deHoy({actividades:L}).length, proximas: L.filter(a => !cumplida(a) && inicio(a).getTime() >= ahora.getTime()).length };
+function gruposResumen(L, ahora=new Date()) {
+  return {todas:L,hoy:deHoy({actividades:L}),proximas:L.filter(a=>!cumplida(a)&&inicio(a).getTime()>=ahora.getTime()),pendientes:L.filter(sinCumplir)};
 }
 function pintarResumen(L) {
-  const r = datosResumen(L);
-  return [['Actividades',r.total],['En el mes',r.mes],['Hoy',r.hoy],['Próximas',r.proximas]].map(([t,n])=>`<div><b>${n}</b><span>${t}</span></div>`).join('');
+  const grupos=gruposResumen(L);
+  return [['todas','Todas'],['hoy','Hoy'],['proximas','Próximas'],['pendientes','Sin cumplir']].map(([k,t])=>`<button type="button" data-prg-resumen="${k}" class="prg-resumen-op ${resumenActivo===k?'on':''} ${k==='pendientes'?'pendientes':''}" aria-pressed="${resumenActivo===k}"><b>${grupos[k].length}</b><span>${t}</span></button>`).join('');
 }
 function pintarNavegacion(L) {
   const lunes=lunesDe(cursor), domingo=sumaDias(lunes,6);
@@ -111,30 +110,103 @@ export function listaHtml(L, vacio = "Aún no hay actividades programadas.") {
   }).join("")}</div>`;
 }
 
-function filtradas() {
-  const n = norm(q);
-  return lista().filter(a => (!proyectoFiltro || (proyectoFiltro==='SIN' ? !(a.proyectosIds||[a.proyectoId].filter(Boolean)).length : (a.proyectosIds||[a.proyectoId]).includes(proyectoFiltro)))
-    && (!participanteFiltro || (a.participantes||[]).some(p=>p.id===participanteFiltro))
-    && (!visibilidadFiltro || (visibilidadFiltro==='TODOS' ? a.gestionProgramacion?.visibilidad?.todos : visibilidadFiltro==='PROYECTO' ? a.gestionProgramacion?.visibilidad?.porProyecto : visibilidadFiltro==='ESPECIFICA' ? (a.gestionProgramacion?.visibilidad?.usuariosIds?.length||a.gestionProgramacion?.visibilidad?.instanciasIds?.length) : a.gestionProgramacion?.visibilidad?.roles?.includes(visibilidadFiltro)))
-    && (tipo === "TODAS" || tipoDe(a) === tipo) && (origen === "TODAS" || origenDe(a) === origen)
-    && (!n || norm([titulo(a), tipoDe(a), lugar(a), detalle(a), a.proyectoFolio, a.proyectoNombre, (a.proyectos||[]).map(p=>[p.folio,p.nombre].join(" ")).join(" "), (a.participantes||[]).map(p=>p.nombre).join(" "), alcanceTexto(a.gestionProgramacion)].join(" ")).includes(n)))
-    .slice().sort((a, b) => inicio(a) - inicio(b));
+function coincideFecha(a) {
+  if(filtroFecha==='todas')return true;
+  const h=fechaLocal(new Date()), s=inicio(a);
+  if(!Number.isFinite(s.getTime()))return false;
+  const f=fin(a), termino=f&&Number.isFinite(f.getTime())?Math.max(s.getTime(),f.getTime()):s.getTime();
+  let aPartir=null, antesDe=null;
+  if(filtroFecha==='hoy'){aPartir=h;antesDe=sumaDias(h,1);}
+  if(filtroFecha==='semana'){aPartir=lunesDe(h);antesDe=sumaDias(aPartir,7);}
+  if(filtroFecha==='mes'){aPartir=new Date(h.getFullYear(),h.getMonth(),1);antesDe=new Date(h.getFullYear(),h.getMonth()+1,1);}
+  if(filtroFecha==='personalizado'){
+    if(desde&&hasta&&desde>hasta)return false;
+    if(desde)aPartir=fechaDeClave(desde);
+    if(hasta)antesDe=sumaDias(fechaDeClave(hasta),1);
+  }
+  return (!aPartir||termino>=aPartir.getTime())&&(!antesDe||s.getTime()<antesDe.getTime());
 }
-
-function pintarFiltros() {
-  const tipos = [...new Set(lista().map(tipoDe))].sort((a, b) => a.localeCompare(b, "es"));
-  caja.querySelector("#prgOrigen").innerHTML = [["TODAS", "Todas", "todas"], ["ADM", "Requeridas", "requerida"], ["USUARIO", "Propias", "propia"]].map(([k,t,i]) =>
-    `<button type="button" class="${origen === k ? "on" : ""}" data-prg-origen="${k}" aria-pressed="${origen === k}">${icono(i)}<span>${t}</span></button>`).join("");
-  caja.querySelector("#prgTipos").innerHTML = tipos.length < 2 ? "" : ["TODAS", ...tipos].map(t =>
-    `<button type="button" class="${tipo === t ? "on" : ""}" data-prg-tipo="${esc(t)}">${t === "TODAS" ? "" : `<i style="--c:${colorDe(lista().find(a => tipoDe(a) === t))}"></i>`}${esc(t === "TODAS" ? "Todos los tipos" : t)}</button>`).join("");
+function coincideVisibilidad(a,k){
+  const v=a.gestionProgramacion?.visibilidad;
+  return k==='TODOS'?v?.todos:k==='PROYECTO'?v?.porProyecto:k==='ESPECIFICA'?(v?.usuariosIds?.length||v?.instanciasIds?.length):v?.roles?.includes(k);
+}
+function filtradasBase() {
+  const n=norm(q), F=seleccionFiltros;
+  const coincide=(set,fn)=>!set.size||[...set].some(fn);
+  return lista().filter(a=>{
+    const proyectos=(a.proyectosIds||[a.proyectoId].filter(Boolean)).map(String);
+    return coincide(F.proyecto,k=>k==='SIN'?!proyectos.length:proyectos.includes(k))
+      && coincide(F.participante,k=>(a.participantes||[]).some(p=>String(p.id)===k))
+      && coincide(F.visibilidad,k=>coincideVisibilidad(a,k))
+      && coincide(F.tipo,k=>tipoDe(a)===k) && coincide(F.origen,k=>origenDe(a)===k)
+      && coincideFecha(a)
+      && (!n||norm([titulo(a),tipoDe(a),lugar(a),detalle(a),a.proyectoFolio,a.proyectoNombre,(a.proyectos||[]).map(p=>[p.folio,p.nombre].join(" ")).join(" "),(a.participantes||[]).map(p=>p.nombre).join(" "),alcanceTexto(a.gestionProgramacion)].join(" ")).includes(n));
+  }).slice().sort((a,b)=>inicio(a)-inicio(b));
+}
+function filtradas(base=filtradasBase()) { return gruposResumen(base)[resumenActivo]||base; }
+function limpiarFiltros(){
+  Object.values(seleccionFiltros).forEach(s=>s.clear());resumenActivo="todas";filtroFecha="todas";desde="";hasta="";q="";destino="";
+  caja.querySelector('#prgBuscar').value='';
+  caja.querySelectorAll('[data-prg-busca-opcion]').forEach(el=>{el.value='';filtrarOpciones(el);});
+}
+function opcionesFiltros(){
+  const proys=[...new Map(lista().flatMap(a=>a.proyectos||[]).filter(p=>p.id!=null).map(p=>[String(p.id),p])).values()];
+  const parts=[...new Map(lista().flatMap(a=>a.participantes||[]).filter(p=>p.id!=null).map(p=>[String(p.id),p])).values()];
+  return [
+    ['origen','Origen',[['ADM','Requeridas'],['USUARIO','Propias']]],
+    ['tipo','Tipo de actividad',[...new Set(lista().map(tipoDe))].sort((a,b)=>a.localeCompare(b,'es')).map(t=>[t,t])],
+    ['proyecto','Proyecto',[['SIN','Sin proyecto'],...proys.map(p=>[String(p.id),[p.folio,p.nombre].filter(Boolean).join(' · ')||String(p.id)])]],
+    ['participante','Participante',parts.map(p=>[String(p.id),p.nombre||String(p.id)])],
+    ['visibilidad','Visibilidad',[['TODOS','Toda la organización'],['PROYECTO','Por proyecto'],['DIRECCION','Dirección'],['OPERACION','Operación'],['INSTANCIA','Instancia'],['ESPECIFICA','Selección específica']]]
+  ];
+}
+function filtroHtml([k,label,items]){
+  return `<div class="prg-campo-filtro"><span id="prg-label-${k}" class="prg-filtro-label">${label}</span><details class="prg-multi" data-prg-multi="${k}"><summary aria-labelledby="prg-label-${k} prg-valor-${k}"><span id="prg-valor-${k}">Todos</span><i aria-hidden="true"></i></summary><div class="prg-multi-pop"><div class="prg-multi-tools"><button type="button" data-prg-limpiar-campo="${k}">Limpiar selección (todos)</button></div>${items.length>5?`<input type="search" data-prg-busca-opcion aria-label="Buscar ${label.toLowerCase()}" placeholder="Buscar…" autocomplete="off">`:''}<div class="prg-multi-opciones">${items.map(([v,t])=>`<label data-prg-opcion="${esc(norm(t))}"><input type="checkbox" data-prg-check="${k}" value="${esc(v)}"><span>${esc(t)}</span></label>`).join('')||'<span class="prg-sin-opciones">Sin opciones disponibles</span>'}</div></div></details></div>`;
+}
+function filtrarOpciones(el){
+  const pop=el.closest('.prg-multi-pop');if(!pop)return;
+  pop.querySelectorAll('[data-prg-opcion]').forEach(o=>o.hidden=!o.dataset.prgOpcion.includes(norm(el.value)));
+}
+function pintarFiltros(){
+  const grupos=opcionesFiltros(), firma=JSON.stringify(grupos);
+  if(firma!==firmaFiltros){
+    caja.querySelector('#prgCampos').innerHTML=grupos.map(filtroHtml).join('')+`<label class="prg-campo-filtro"><span class="prg-filtro-label">Período</span><select id="prgFecha" aria-label="Período"><option value="todas">Todas las fechas</option><option value="hoy">Hoy</option><option value="semana">Esta semana</option><option value="mes">Este mes</option><option value="personalizado">Personalizado</option></select></label><div class="prg-rango" id="prgRango" hidden><label class="prg-campo-filtro"><span class="prg-filtro-label">Desde</span><input type="date" id="prgDesde"></label><label class="prg-campo-filtro"><span class="prg-filtro-label">Hasta</span><input type="date" id="prgHasta"></label><span id="prgFechaError" role="alert" hidden>La fecha Desde debe ser anterior o igual a Hasta.</span></div>`;
+    firmaFiltros=firma;
+  }
+  for(const [k,,items] of grupos){
+    const set=seleccionFiltros[k], dd=caja.querySelector(`[data-prg-multi="${k}"]`), valor=caja.querySelector(`#prg-valor-${k}`);
+    const nombre=items.find(([v])=>set.has(v))?.[1];
+    valor.textContent=!set.size?'Todos':set.size===1?(nombre||'1 seleccionado'):`${set.size} seleccionados`;
+    dd.classList.toggle('activo',set.size>0);
+    dd.querySelectorAll('[data-prg-check]').forEach(el=>el.checked=set.has(el.value));
+  }
+  caja.querySelector('#prgFecha').value=filtroFecha;
+  caja.querySelector('#prgDesde').value=desde;
+  caja.querySelector('#prgHasta').value=hasta;
+  caja.querySelector('#prgRango').hidden=filtroFecha!=='personalizado';
+  caja.querySelector('#prgFechaError').hidden=!(filtroFecha==='personalizado'&&desde&&hasta&&desde>hasta);
+}
+function moverCursorAlFiltro(){
+  const h=fechaLocal(new Date());
+  if(filtroFecha==='hoy'||resumenActivo==='hoy')cursor=h;
+  else if(filtroFecha==='semana')cursor=h;
+  else if(filtroFecha==='mes')cursor=h;
+  else if(filtroFecha==='personalizado'&&desde&&(!hasta||desde<=hasta))cursor=fechaDeClave(desde);
+  else if(filtroFecha==='personalizado'&&hasta&&!desde)cursor=fechaDeClave(hasta);
+  if(resumenActivo==='proximas'||resumenActivo==='pendientes'){
+    const L=filtradas(), a=resumenActivo==='proximas'?L[0]:L[L.length-1];
+    if(a&&Number.isFinite(inicio(a).getTime()))cursor=fechaLocal(inicio(a));
+  }
 }
 
 function pintarCalendario() {
   const L=filtradas(), y=cursor.getFullYear(), m=cursor.getMonth(), primero=new Date(y,m,1);
-  const por=new Map(), hoy=diaClave(new Date()), seleccion=diaClave(cursor);
-  L.forEach(a=>{const k=diaClave(inicio(a));if(!k)return;if(!por.has(k))por.set(k,[]);por.get(k).push(a);});
+  const hoy=diaClave(new Date()), seleccion=diaClave(cursor);
+  // Las actividades que abarcan varios días se muestran también en los días que alcanzan;
+  // la identidad y la fecha de ocurrencia originales no cambian.
+  const itemsDia=fecha=>{const ini=fechaLocal(fecha).getTime(), finDia=sumaDias(fechaLocal(fecha),1).getTime();return L.filter(a=>{const s=inicio(a).getTime(),f=fin(a);const e=f&&Number.isFinite(f.getTime())?Math.max(s,f.getTime()):s;return Number.isFinite(s)&&s<finDia&&e>=ini;});};
   const detalleDia=fecha=>{
-    const k=diaClave(fecha), items=por.get(k)||[];
+    const k=diaClave(fecha), items=itemsDia(fecha);
     return `<section class="prg-detalle-dia"><div class="prg-detalle-cab"><strong>${esc(fecha.toLocaleDateString('es-MX',{dateStyle:'full'}))}</strong>${opciones.puedeProgramar?`<button class="btn pri sm" type="button" data-programar-fecha="${k}">+ Programar</button>`:''}</div>${listaHtml(items,'No hay actividades para esta fecha.')}</section>`;
   };
   if(periodo==='dia')return detalleDia(cursor);
@@ -143,7 +215,7 @@ function pintarCalendario() {
   const base=periodo==='mes'?primero:lunesDe(cursor);
   const celdas=Array.from({length:desfase},()=>'<div class="prg-dia vacio" aria-hidden="true"></div>');
   for(let i=0;i<dias;i++){
-    const fecha=sumaDias(base,i),k=diaClave(fecha),items=por.get(k)||[];
+    const fecha=sumaDias(base,i),k=diaClave(fecha),items=itemsDia(fecha);
     const etiqueta=fecha.toLocaleDateString('es-MX',{dateStyle:'full'});
     const limite=periodo==='mes'?2:items.length;
     const eventos=items.slice(0,limite).map(a=>`<button type="button" class="prg-ev ${clases(a)}" style="--c:${colorDe(a)}" data-actividad="${esc(idDe(a))}" data-prg-fecha="${esc(inicio(a).toISOString())}" title="${esc(hora(a)+' · '+titulo(a))}"><small>${esc(hora(a))}</small><b>${marca(a)}${esc(titulo(a))}</b></button>`).join('');
@@ -160,38 +232,33 @@ function pintarListado(L) {
 
 function pintar() {
   pintarFiltros();
-  const proys=[...new Map(lista().flatMap(a=>a.proyectos||[]).map(p=>[p.id,p])).values()];
-  const parts=[...new Map(lista().flatMap(a=>a.participantes||[]).map(p=>[p.id,p])).values()];
-  const sel=(id,label,items,value)=>`<label>${label}<select id="${id}"><option value="">Todos</option>${items.map(p=>`<option value="${esc(p.id)}" ${value===p.id?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label>`;
-  caja.querySelector('#prgExtras').innerHTML=sel('prgProyecto','Proyecto',[{id:'SIN',nombre:'Sin proyecto'},...proys.map(p=>({...p,nombre:[p.folio,p.nombre].filter(Boolean).join(' · ')}))],proyectoFiltro)+sel('prgParticipante','Participante',parts,participanteFiltro)+sel('prgVisibilidad','Visibilidad',[{id:'TODOS',nombre:'Toda la organización'},{id:'PROYECTO',nombre:'Por proyecto'},{id:'DIRECCION',nombre:'Dirección'},{id:'OPERACION',nombre:'Operación'},{id:'INSTANCIA',nombre:'Instancia'},{id:'ESPECIFICA',nombre:'Selección específica'}],visibilidadFiltro);
-  const L = filtradas();
-  caja.querySelector('#prgLimpiar').hidden = !q;
+  const base=filtradasBase(), L=filtradas(base);
+  caja.querySelector('#prgLimpiar').hidden=!q;
   caja.querySelector('#prgFiltros').hidden=!filtrosAbiertos;
-  const b=caja.querySelector('[data-prg-filtros]'), n=[origen!=='TODAS',tipo!=='TODAS',!!proyectoFiltro,!!participanteFiltro,!!visibilidadFiltro].filter(Boolean).length;
-  b.setAttribute('aria-expanded',String(filtrosAbiertos));b.textContent='Filtros'+(n?' ('+n+')':'');
-  caja.querySelector('#prgResumen').innerHTML = pintarResumen(L);
-  caja.querySelector('#prgNavegacion').hidden = vista !== 'calendario';
-  caja.querySelector('#prgNavegacion').innerHTML = pintarNavegacion(L);
-  caja.querySelectorAll("[data-prg-vista]").forEach(b => (b.classList.toggle("on", b.dataset.prgVista === vista), b.setAttribute("aria-pressed",String(b.dataset.prgVista === vista))));
-  caja.querySelector("#prgCuerpo").innerHTML = vista === "calendario" ? pintarCalendario() : vista === "listado" ? pintarListado(L)
-    : listaHtml(filtradas(), lista().length ? "No hay actividades para este criterio." : "Aún no hay actividades programadas.");
+  const n=Object.values(seleccionFiltros).filter(s=>s.size).length+Number(filtroFecha!=='todas');
+  const b=caja.querySelector('[data-prg-filtros]');
+  b.setAttribute('aria-expanded',String(filtrosAbiertos));
+  caja.querySelector('#prgFiltrosTexto').textContent='Filtros'+(n?' ('+n+')':'');
+  caja.querySelector('#prgResumen').innerHTML=pintarResumen(base);
+  caja.querySelector('#prgNavegacion').hidden=vista!=='calendario';
+  caja.querySelector('#prgNavegacion').innerHTML=pintarNavegacion(L);
+  caja.querySelectorAll('[data-prg-vista]').forEach(b=>(b.classList.toggle('on',b.dataset.prgVista===vista),b.setAttribute('aria-pressed',String(b.dataset.prgVista===vista))));
+  caja.querySelector('#prgCuerpo').innerHTML=vista==='calendario'?pintarCalendario():vista==='listado'?pintarListado(L):listaHtml(L,lista().length?'No hay actividades para este criterio.':'Aún no hay actividades programadas.');
 }
 
 // Pinta la sección en el contenedor. opciones.puedeProgramar muestra «+ Programar» (data-programar).
 export function abrirProgramacion(contenedor, contexto, opc = {}) {
   ctx = contexto; caja = contenedor; opciones = opc;
   const h = new Date(); cursor = fechaLocal(h);
-  proyectoFiltro="";participanteFiltro="";visibilidadFiltro="";
-  vista = "calendario"; periodo="mes"; filtrosAbiertos=false; tipo = "TODAS"; origen = "TODAS"; q = ""; destino = "";
+  Object.values(seleccionFiltros).forEach(s=>s.clear());firmaFiltros="";resumenActivo="todas";filtroFecha="todas";desde="";hasta="";
+  vista="calendario";periodo="mes";filtrosAbiertos=false;q="";destino="";
   caja.innerHTML = `<section class="hero prg-hero"><div class="row"><h1>Programación</h1>${opc.puedeProgramar ? `<button type="button" class="btn pri sm" data-programar="">+ Programar</button>` : ""}</div></section>
     <nav class="prg-vistas" role="group" aria-label="Modo de vista"><button type="button" data-prg-vista="lista">${icono('lista')} Agenda</button><button type="button" data-prg-vista="calendario">${icono('calendario')} Calendario</button><button type="button" data-prg-vista="listado">${icono('todas')} Listado</button></nav>
-    <div class="prg-controles"><div class="prg-herramientas">
+    <div class="prg-controles prg-consulta"><div class="prg-resumen" id="prgResumen" role="group" aria-label="Filtrar por resumen de actividades"></div><div class="prg-herramientas">
       <div class="prg-busqueda">${icono('lupa')}<input type="search" id="prgBuscar" aria-label="Buscar actividades" placeholder="Buscar actividad, tipo, proyecto o lugar…" autocomplete="off" enterkeyhint="search"><button type="button" id="prgLimpiar" data-prg-limpiar aria-label="Limpiar búsqueda" title="Limpiar búsqueda" hidden>${icono('limpiar')}</button></div>
-    <button class="btn sm prg-filtros-btn" type="button" data-prg-filtros aria-controls="prgFiltros" aria-expanded="false">Filtros</button></div>
-    <div id="prgFiltros" hidden><nav class="seg sm prg-origen" id="prgOrigen" aria-label="Filtrar por origen"></nav>
-    <div id="prgExtras" class="prg-filtros-extra"></div>
-    <nav class="seg sm prg-tipos" id="prgTipos" aria-label="Filtrar por tipo"></nav></div>
-    <div class="prg-resumen" id="prgResumen" role="status" aria-live="polite" aria-label="Resumen según filtros: cada repetición cuenta como una actividad"></div></div>
+    <button class="btn sm prg-filtros-btn" type="button" data-prg-filtros aria-controls="prgFiltros" aria-expanded="false"><span id="prgFiltrosTexto">Filtros</span><span class="prg-flecha" aria-hidden="true"></span></button>
+    <button class="btn sm prg-limpiar-global" type="button" data-prg-limpiar-todo>${icono('limpiar')}<span>Limpiar filtros</span></button></div>
+    <div id="prgFiltros" hidden><div id="prgCampos"></div></div></div>
     <div id="prgNavegacion"></div><section id="prgCuerpo"></section>`;
   pintar();
 }
@@ -204,14 +271,18 @@ export function repintarProgramacion(contexto) {
 
 document.addEventListener("click", e => {
   if (!caja || !caja.contains(e.target)) return;
-  const t = e.target.closest("button"); if (!t) return;
+  const dd=e.target.closest('.prg-multi');
+  if(e.target.closest('.prg-multi summary'))caja.querySelectorAll('.prg-multi[open]').forEach(x=>{if(x!==dd)x.open=false;});
+  if(!dd)caja.querySelectorAll('.prg-multi[open]').forEach(x=>x.open=false);
+  const t=e.target.closest("button");if(!t)return;
   const d = t.dataset;
   if (d.prgVista) { vista = d.prgVista; pintar(); }
   else if (d.prgFiltros !== undefined) { filtrosAbiertos=!filtrosAbiertos;pintar(); }
   else if (d.prgPeriodo) { periodo=d.prgPeriodo;pintar(); }
   else if (d.prgDia) { cursor=fechaDeClave(d.prgDia);destino='';pintar();const detalle=caja.querySelector('.prg-detalle-dia');detalle?.scrollIntoView({block:'nearest'}); }
-  else if (d.prgTipo) { tipo = d.prgTipo; pintar(); }
-  else if (d.prgOrigen) { origen = d.prgOrigen; pintar(); }
+  else if(d.prgResumen){resumenActivo=d.prgResumen;destino='';if(resumenActivo!=='todas')moverCursorAlFiltro();pintar();caja.querySelector(`[data-prg-resumen="${resumenActivo}"]`)?.focus({preventScroll:true});}
+  else if(d.prgLimpiarTodo!==undefined){limpiarFiltros();pintar();}
+  else if(d.prgLimpiarCampo){seleccionFiltros[d.prgLimpiarCampo]?.clear();pintar();}
   else if (d.prgLimpiar !== undefined) { q=''; destino=''; caja.querySelector('#prgBuscar').value=''; pintar(); caja.querySelector('#prgBuscar').focus(); }
   else if (d.prgHoy !== undefined) { const h=new Date(); cursor=fechaLocal(h);destino='';pintar(); }
   else if (d.prgProxima !== undefined) {
@@ -222,7 +293,18 @@ document.addEventListener("click", e => {
   else if (d.prgMes) { destino='';const paso=Number(d.prgMes);if(periodo==='mes'){const next=new Date(cursor.getFullYear(),cursor.getMonth()+paso,1);cursor=new Date(next.getFullYear(),next.getMonth(),Math.min(cursor.getDate(),new Date(next.getFullYear(),next.getMonth()+1,0).getDate()));}else cursor=sumaDias(cursor,paso*(periodo==='semana'?7:1)); pintar(); }
 });
 document.addEventListener("input", e => {
+  if(!caja?.contains(e.target))return;
+  if(e.target.hasAttribute("data-prg-busca-opcion")){filtrarOpciones(e.target);return;}
   if (e.target.id === "prgBuscar") { q = e.target.value; destino=""; pintar(); }
 });
 
-document.addEventListener('change',e=>{if(!caja?.contains(e.target))return;const id=e.target.id;if(id==='prgProyecto')proyectoFiltro=e.target.value;else if(id==='prgParticipante')participanteFiltro=e.target.value;else if(id==='prgVisibilidad')visibilidadFiltro=e.target.value;else return;pintar();});
+document.addEventListener('change',e=>{
+  if(!caja?.contains(e.target))return;
+  const el=e.target,k=el.dataset.prgCheck;
+  if(k&&seleccionFiltros[k]){if(el.checked)seleccionFiltros[k].add(el.value);else seleccionFiltros[k].delete(el.value);}
+  else if(el.id==='prgFecha'){filtroFecha=el.value;moverCursorAlFiltro();}
+  else if(el.id==='prgDesde'){desde=el.value;moverCursorAlFiltro();}
+  else if(el.id==='prgHasta'){hasta=el.value;moverCursorAlFiltro();}
+  else return;
+  destino='';pintar();
+});

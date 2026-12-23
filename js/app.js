@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.15
+// SCaD Gestión · App · v0.16.16
+// v0.16.16: alineación del alcance y columnas de consulta de proyectos.
 // v0.16.15: modal Programar, participación por pestañas y valores iniciales explícitos.
 // Consulta parcial de registros por referencia explícita de instancia.
 // v0.16.11: filtros múltiples, período, resumen y limpieza global en Programación.
@@ -72,7 +73,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.15";
+export const VERSION = "GESTION_APP v0.16.16";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -955,15 +956,17 @@ const COLS_PRO = [
   { id: "folio", t: "Folio", valor: p => p.folio },
   { id: "nombre", t: "Proyecto", valor: p => p.nombre + (esReferenciado(p)?" · Referenciado":"") },
   { id: "estatus", t: "Estatus", valor: etiquetaEstatus },
-  { id: "alcance", t: "Alcance de consulta", valor: p => S.modo==="INSTANCIA"?etiquetaAlcance(p):"" },
+  { id: "alcance", t: "Vinculación (alcance de consulta)", valor: p => S.modo==="INSTANCIA"?etiquetaAlcance(p):"" },
   { id: "tipo", t: "Tipo", valor: p => tipoPry(p.tipoProyectoClave) },
+  { id: "descripcion", t: "Descripción", valor: p => p.descripcion || "" },
   { id: "responsable", t: "Responsable", valor: p => responsable(p) || "Sin asignar" },
   { id: "instancias", t: "Instancias otorgantes", valor: p => otorgantesDe(p).map(insEtq).filter(Boolean).join("; ") },
   { id: "alta", t: "Fecha de alta", valor: p => p.fechaAlta ? fecha(p.fechaAlta) : "", orden: p => fechaOrden(p.fechaAlta) },
   { id: "compromiso", t: "Fecha compromiso", valor: p => p.fechaCompromiso ? fecha(p.fechaCompromiso) : "", orden: p => fechaOrden(p.fechaCompromiso) },
+  { id: "actualizacion", t: "Fecha de actualización", valor: p => p.fechaActualizacion ? fecha(p.fechaActualizacion) : "", orden: p => fechaOrden(p.fechaActualizacion) },
   { id: "monto", t: "Monto (MXN)", valor: p => Number.isFinite(p.valor) ? p.valor : "", orden: p => Number(p.valor) || 0, n: true },
   { id: "avance", t: "Avance (%)", valor: p => p.checklist?.aplicables ? Math.round((p.checklist.validados || 0) / p.checklist.aplicables * 100) : "", n: true },
-  ...[["aplicables", "Req. aplicables"], ["validados", "Validados"], ["entregados", "Por revisar"], ["vencidos", "Vencidos"]].map(([id, t]) =>
+  ...[["total", "Total de requerimientos"], ["aplicables", "Req. aplicables"], ["validados", "Validados"], ["entregados", "Por revisar"], ["observados", "Observados"], ["vencidos", "Vencidos"], ["porVencer", "Por vencer"]].map(([id, t]) =>
     ({ id, t, n: true, valor: p => Number(p.checklist?.[id]) || 0 })),
   { id: "semaforo", t: "Semáforo", valor: p => ({ ROJO: "Rojo", AMARILLO: "Amarillo", VERDE: "Verde" })[p.semaforo] || "" }
 ];
@@ -972,7 +975,7 @@ const configuracionPro = {
   visibles: new Set(["folio", "nombre", "estatus", "responsable", "avance", "vencidos"])
 };
 const columnasPro = () => configuracionPro.columnas.filter(c => configuracionPro.visibles.has(c.id));
-const valorPro = (c, p) => esReferenciado(p)&&["responsable","instancias","tipo","alta","compromiso","monto"].includes(c.id) ? "" : c.valor(p) ?? "";
+const valorPro = (c, p) => esReferenciado(p)&&["responsable","instancias","tipo","alta","compromiso","monto","descripcion","actualizacion"].includes(c.id) ? "" : c.valor(p) ?? "";
 const proyectosVisibles = () => filasTabla("pro", S.proyectos.filter(p => enEstatus(p) && enResumen(p) && coincide(p) && (S.modo!=="INSTANCIA" || !filtroAlcanceProyecto || (esReferenciado(p)?"REFERENCIADO":"VINCULADO")===filtroAlcanceProyecto) && (configuracionPro.modo!=="hitos" || !esReferenciado(p))), columnasPro(), valorPro);
 const proyectosExportables = lista => TABLAS.pro.ids.size && !TABLAS.pro.vista ? lista.filter(p => TABLAS.pro.ids.has(p.id)) : lista;
 
@@ -1122,9 +1125,9 @@ function tarjetaProyecto(p) {
   const pct = c.aplicables ? Math.round((c.validados / c.aplicables) * 100) : 0;
   const asignado = S.modo === "DIRECCION" ? responsable(p) : "";
   return `<button type="button" class="card pry" data-pry="${esc(p.id)}">
-    <span class="pry-titulo">
+    <span class="pry-titulo${S.modo==="INSTANCIA"?" pry-titulo-alcance":""}">
       <strong>${esc(p.nombre)}</strong>
-      ${S.modo==="INSTANCIA"?`<span class="chip">${etiquetaAlcance(p)}</span>`:""}${chipEstatus(p)}
+      ${S.modo==="INSTANCIA"?`<span class="chip pry-alcance">${etiquetaAlcance(p)}</span>`:""}${chipEstatus(p)}
     </span>
     <span class="pry-datos">
       <span class="pry-meta">

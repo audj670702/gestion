@@ -1,4 +1,4 @@
-import { alcanceTexto } from "./programacionAlcance.js?v=0.14.0";
+import { alcanceTexto } from "./programacionAlcance.js?v=0.16.13";
 // SCaD Gestión · Programación · v0.6.2 (filtros de consulta unificados)
 // Modelo NEXUS (schedule.js) extendido, compatible hacia atrás:
 //   origen  ADM (requerida, la captura el ADM)  |  USUARIO (propia del colaborador, ligada a un proyecto)

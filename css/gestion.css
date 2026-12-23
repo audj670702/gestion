@@ -1061,3 +1061,44 @@ main.inicio .inicio-ambito-fila .bien-fecha{margin:0 0 0 auto;line-height:1.2}
 .prg-consulta :is(button,summary,select,input):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 @media(max-width:650px){.prg-consulta #prgCampos{grid-template-columns:repeat(2,minmax(0,1fr))}.prg-consulta .prg-campo-filtro:nth-child(3n) .prg-multi-pop{left:0;right:auto}.prg-consulta .prg-campo-filtro:nth-child(2n) .prg-multi-pop{left:auto;right:0}}
 @media(max-width:480px){.prg-consulta .prg-herramientas{display:grid;grid-template-columns:1fr 1fr;gap:5px}.prg-consulta .prg-busqueda{grid-column:1/-1}.prg-consulta .prg-filtros-btn,.prg-consulta .prg-limpiar-global{width:100%}.prg-consulta .prg-resumen-op b{font-size:15px}.prg-consulta .prg-resumen-op span{font-size:10px}}
+
+/* PROGRAMAR ACTIVIDAD · v0.16.13 — únicamente el modal de programación. */
+dialog.programar{width:clamp(0px,94vw,1040px);max-width:calc(100vw - 16px)}
+dialog.programar #dlgBody{max-height:92dvh}
+dialog.programar .prg-form{gap:10px;padding:12px}
+dialog.programar .prg-form-main,dialog.programar .prg-form-panel{border:1px solid #cfdeed;border-radius:9px;background:var(--card);overflow:hidden}
+dialog.programar .prg-form-main{position:relative;padding:0 12px 12px;gap:9px}
+dialog.programar .prg-form-heading{font-size:12px;font-weight:750;letter-spacing:.035em;text-transform:uppercase;color:var(--navy);margin:0;padding:9px 12px;background:#eaf2fc;border-bottom:1px solid #d2e0ee;display:flex;justify-content:space-between;align-items:center;gap:8px}
+dialog.programar .prg-form-main .prg-form-heading{margin:0 -12px}
+dialog.programar .prg-form-heading span{font-size:11px;color:var(--muted);text-transform:none;font-weight:400;letter-spacing:0}
+dialog.programar .prg-form .f{font-size:12px;gap:4px}
+dialog.programar .prg-form .f :is(input,select,textarea){font-size:14px;min-height:36px}
+dialog.programar .prg-form-panel-body{padding:10px 12px;gap:8px}
+dialog.programar .prg-form-schedule{padding:4px 9px 9px}
+dialog.programar .prg-form-schedule legend{font-size:12px}
+dialog.programar .prg-form .prg-participacion{border:0;border-radius:0;padding:8px 12px 10px;margin:0;background:none}
+dialog.programar .prg-form-aviso{margin:8px 12px 0;color:var(--muted)}
+dialog.programar .prg-part-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:3px;gap:3px;border-radius:8px;background:var(--blue)}
+dialog.programar .prg-part-tabs button{min-width:0;min-height:32px;display:flex;align-items:center;justify-content:center;gap:5px;border:0;border-radius:5px;background:transparent;color:#fff;font:inherit;font-weight:600;font-size:12px;cursor:pointer;padding:4px}
+dialog.programar .prg-part-tabs button.on{background:#fff;color:var(--blue)}
+dialog.programar .prg-part-tabs button span:not(:empty){font-size:10px;font-weight:600;border-radius:5px;padding:2px 4px;background:#ffffff24;line-height:1}
+dialog.programar .prg-part-tabs button.on span:not(:empty){background:#e5f0ff}
+dialog.programar .prg-part-body{margin-top:6px;height:clamp(190px,29vh,260px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:2px 3px 2px 1px}
+dialog.programar [data-alcance-pane][hidden],dialog.programar [data-alcance-detalle][hidden],dialog.programar [data-alcance-proyecto-aviso][hidden],dialog.programar .prg-alcance-opciones label[hidden]{display:none!important}
+dialog.programar .prg-alcance-busqueda{display:flex;align-items:center;gap:7px;margin-bottom:5px;min-width:0}
+dialog.programar .prg-alcance-busqueda input{width:100%;min-width:0;flex:1;border:1px solid var(--line);border-radius:6px;padding:7px 9px;font:inherit;font-size:12px;background:#fff}
+dialog.programar .prg-alcance-busqueda button{border:0;background:transparent;color:var(--blue);font:inherit;font-weight:600;font-size:12px;padding:7px;cursor:pointer}
+dialog.programar .prg-alcance-busqueda button:disabled{opacity:.5;cursor:default}
+dialog.programar .prg-alcance-opciones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:2px 12px}
+dialog.programar .prg-alcance-opciones .check{display:flex;align-items:flex-start;gap:7px;padding:6px 5px;margin:0;min-width:0;color:var(--ink);font-size:12px;line-height:1.3;overflow-wrap:anywhere;border-radius:5px}
+dialog.programar .prg-alcance-opciones .check:hover{background:#edf4fd}
+dialog.programar .prg-participacion input[type=checkbox]{width:15px;height:15px;flex:none;accent-color:var(--blue);margin:1px 0 0}
+dialog.programar .prg-vis-global,dialog.programar .prg-vis-grupo>.check{display:flex;align-items:center;gap:8px;padding:7px 8px;margin:0;cursor:pointer;font-size:12px;font-weight:600;color:var(--ink)}
+dialog.programar .prg-vis-global{background:#edf5ff;border-radius:6px;margin-bottom:2px}
+dialog.programar .prg-vis-grupo{border-bottom:1px solid var(--line)}
+dialog.programar .prg-vis-grupo [data-alcance-detalle]{padding:4px 8px 8px 29px}
+dialog.programar .prg-vis-conteo{margin-left:auto;color:var(--blue);font-size:11px}
+dialog.programar [data-alcance-proyecto-aviso]{margin-left:auto;color:var(--muted);font-size:10px;font-weight:400}
+dialog.programar .prg-part-nota{margin:7px 4px;color:var(--muted);font-size:11px;line-height:1.35}
+dialog.programar :is(button,input,select,textarea):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:600px){dialog.programar{width:calc(100vw - 16px)}dialog.programar .prg-form{padding:8px;gap:8px}dialog.programar .prg-alcance-opciones{grid-template-columns:1fr}dialog.programar .prg-part-tabs button{font-size:11px;gap:3px}dialog.programar .prg-part-body{height:215px}dialog.programar .prg-form .f :is(input,select,textarea){font-size:16px}}

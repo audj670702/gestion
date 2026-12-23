@@ -1,4 +1,4 @@
-// SCaD Gestión · Participación de actividades · v0.16.14
+// SCaD Gestión · Participación de actividades · v0.16.15
 const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const roles=[{id:'DIRECCION',nombre:'Dirección'},{id:'OPERACION',nombre:'Operación'},{id:'INSTANCIA',nombre:'Instancia'}];
 const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -17,13 +17,15 @@ export function alcanceFormulario(opc, g) {
     return `<div class="prg-alcance-lista" data-alcance-lista="${nombre}"><div class="prg-alcance-busqueda"><input type="search" placeholder="Buscar…" aria-label="Buscar ${nombre.toLowerCase()}" data-alcance-buscar><button type="button" data-alcance-limpiar="${nombre}">Limpiar</button></div><div class="prg-alcance-opciones">${items.map(x=>`<label class="check"><input type="checkbox" data-alcance="${nombre}" value="${escapeHtml(x.id)}" ${elegidosSet.has(String(x.id))?'checked':''}><span>${escapeHtml([x.folio,x.nombre].filter(Boolean).join(' · '))}</span></label>`).join('')||'<p class="muted xs">Sin opciones disponibles.</p>'}</div>${items.length?'<p class="muted xs" data-alcance-vacio hidden>Sin coincidencias.</p>':''}</div>`;
   };
   const modoBarra=(nombre,etiqueta)=>`<nav class="prg-part-subtabs" aria-label="Filtrar ${nombre.toLowerCase()}" data-alcance-modos="${nombre}"><button type="button" data-alcance-modo="todos" aria-pressed="true" class="on">Todos</button><button type="button" data-alcance-modo="seleccionados" aria-pressed="false">${etiqueta}<span data-alcance-modo-count="${nombre}"></span></button></nav>`;
+  const proyectosEspecificos=(selected.proyectosIds||[]).length>0;
+  const proyectosBarra=`<nav class="prg-part-subtabs" aria-label="Vinculación a proyectos"><button type="button" data-alcance-proyectos-modo="todos" aria-pressed="${!proyectosEspecificos}" class="${!proyectosEspecificos?'on':''}">Todos</button><button type="button" data-alcance-proyectos-modo="seleccionar" aria-pressed="${proyectosEspecificos}" class="${proyectosEspecificos?'on':''}">Seleccionar proyectos<span data-alcance-modo-count="Proyectos"></span></button></nav>`;
   const visTabs=[['Organizacion','Organización'],['Proyecto','Proyectos vinculados'],['Roles','Roles'],['Instancias','Instancias'],['Usuarios','Usuarios']];
   const visActiva=global?'Organizacion':v.porProyecto?'Proyecto':v.roles?.length?'Roles':v.instanciasIds?.length?'Instancias':v.usuariosIds?.length?'Usuarios':'Organizacion';
   const visBarra=`<nav class="prg-part-subtabs prg-vis-tabs" role="tablist" aria-label="Criterios de visibilidad">${visTabs.map(([k,et])=>`<button type="button" role="tab" id="prg-vis-tab-${k}" data-alcance-sub="${k}" aria-controls="prg-vis-pane-${k}" aria-selected="${visActiva===k}" tabindex="${visActiva===k?'0':'-1'}" class="${visActiva===k?'on':''}">${et}<span data-alcance-sub-count="${k}"></span></button>`).join('')}</nav>`;
   const visPane=(k,html)=>`<div role="tabpanel" id="prg-vis-pane-${k}" aria-labelledby="prg-vis-tab-${k}" data-alcance-sub-pane="${k}" ${visActiva===k?'':'hidden'}>${html}</div>`;
   const gruposHtml=[['Roles',roles,v.roles],['Instancias',opc.instancias||[],v.instanciasIds],['Usuarios',opc.usuarios||[],v.usuariosIds]].map(([nombre,items,ids])=>{
     const activos=global?[]:(ids||[]);
-    return visPane(nombre,`<div class="prg-vis-grupo"><label class="check"><input type="checkbox" data-alcance-grupo="${nombre}" ${activos.length?'checked':''}><span>${nombre}</span><span class="prg-vis-conteo" data-alcance-conteo="${nombre}">${activos.length||''}</span></label><div data-alcance-detalle="${nombre}" ${activos.length?'':'hidden'}>${opciones(nombre,items,activos)}</div></div>`);
+    return visPane(nombre,opciones(nombre,items,activos));
   }).join('');
   return `<div class="prg-alcance prg-participacion" data-alcance-root>
     <nav class="prg-part-tabs" role="tablist" aria-label="Participación">
@@ -31,8 +33,9 @@ export function alcanceFormulario(opc, g) {
     </nav>
     <div class="prg-part-body">
       <section id="prg-pane-Proyectos" role="tabpanel" aria-labelledby="prg-tab-Proyectos" data-alcance-pane="Proyectos">
-        ${modoBarra('Proyectos','Vinculados')}
-        ${opciones('Proyectos',opc.proyectos||[],selected.proyectosIds)}
+        ${proyectosBarra}
+        <p class="prg-part-nota" data-alcance-proyectos-general ${proyectosEspecificos?'hidden':''}>Sin vincular proyectos específicos.</p>
+        <div data-alcance-proyectos-listado ${proyectosEspecificos?'':'hidden'}>${opciones('Proyectos',opc.proyectos||[],selected.proyectosIds)}</div>
       </section>
       <section id="prg-pane-Visibilidad" role="tabpanel" aria-labelledby="prg-tab-Visibilidad" data-alcance-pane="Visibilidad" hidden>
         ${visBarra}
@@ -53,9 +56,9 @@ export function leerAlcance(root) {
   const ids=n=>elegidos(root,n);
   const g={version:1,proyectosIds:ids('Proyectos'),participantesIds:ids('Participantes'),visibilidad:{todos:root.querySelector('[data-alcance-todos]').checked,porProyecto:root.querySelector('[data-alcance-proyecto]').checked,roles:ids('Roles'),instanciasIds:ids('Instancias'),usuariosIds:ids('Usuarios')}};
   const v=g.visibilidad;
+  if(root.querySelector('[data-alcance-proyectos-modo="seleccionar"]')?.getAttribute('aria-pressed')==='true'&&!g.proyectosIds.length){activarTab(root,'Proyectos');throw Error('Selecciona al menos un proyecto o elige Todos.');}
   if(v.todos)Object.assign(v,{porProyecto:false,roles:[],instanciasIds:[],usuariosIds:[]});
   if(v.porProyecto&&!g.proyectosIds.length)throw Error('Vincula un proyecto para usar visibilidad por proyecto.');
-  if(!v.todos)for(const k of grupos){if(root.querySelector(`[data-alcance-grupo="${k}"]`)?.checked&&!ids(k).length)throw Error(`Selecciona al menos una opción de ${k.toLowerCase()} o desmarca el criterio.`);}
   if(!v.todos&&!v.porProyecto&&!v.roles.length&&!v.instanciasIds.length&&!v.usuariosIds.length&&!g.participantesIds.length)throw Error('Selecciona quién puede ver la actividad o agrega participantes.');
   return g;
 }
@@ -81,10 +84,20 @@ function activarModo(root,barra,modo){
   const lista=root.querySelector(`[data-alcance-lista="${barra.dataset.alcanceModos}"]`);
   lista.dataset.alcanceModo=modo;filtrarLista(lista);
 }
+function activarProyectos(root,modo){
+  if(root.dataset.alcanceRestringido==='true')return;
+  const todos=modo==='todos';
+  root.querySelectorAll('[data-alcance-proyectos-modo]').forEach(b=>{const on=b.dataset.alcanceProyectosModo===modo;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  root.querySelector('[data-alcance-proyectos-listado]').hidden=todos;
+  root.querySelector('[data-alcance-proyectos-general]').hidden=!todos;
+  if(todos){limpiarGrupo(root,'Proyectos');const buscador=root.querySelector('[data-alcance-lista="Proyectos"] [data-alcance-buscar]');if(buscador)buscador.value='';}
+  actualizar(root);
+  root.dispatchEvent(new Event('change',{bubbles:true}));
+}
 function actualizar(root){
   for(const k of ['Proyectos','Participantes']){
     const n=elegidos(root,k).length, b=root.querySelector(`[data-alcance-tab-count="${k}"]`);
-    b.textContent=n?String(n):'';
+    b.textContent=k==='Proyectos'&&root.querySelector('[data-alcance-proyectos-modo="todos"]').getAttribute('aria-pressed')==='true'?'Todos':n?String(n):'';
     root.querySelector(`[data-alcance-modo-count="${k}"]`).textContent=n?String(n):'';
     filtrarLista(root.querySelector(`[data-alcance-lista="${k}"]`));
   }
@@ -101,28 +114,25 @@ function actualizar(root){
   root.querySelector('[data-alcance-sub-count="Organizacion"]').textContent=global?'✓':'';
   root.querySelector('[data-alcance-sub-count="Proyecto"]').textContent=proyecto.checked?'✓':'';
   for(const k of grupos){
-    const c=root.querySelector(`[data-alcance-grupo="${k}"]`), detalle=root.querySelector(`[data-alcance-detalle="${k}"]`);
-    detalle.hidden=!c.checked;
     const n=elegidos(root,k).length;
-    root.querySelector(`[data-alcance-conteo="${k}"]`).textContent=n||'';
-    root.querySelector(`[data-alcance-sub-count="${k}"]`).textContent=n?String(n):c.checked?'✓':'';
+    root.querySelector(`[data-alcance-sub-count="${k}"]`).textContent=n?String(n):'';
     filtrarLista(root.querySelector(`[data-alcance-lista="${k}"]`));
   }
 }
 export function conectarAlcance(root, { restringido=false }={}){
   const el=root.querySelector('[data-alcance-root]');if(!el)return;
-  if(restringido){el.dataset.alcanceRestringido='true';el.querySelectorAll('input,[data-alcance-limpiar]').forEach(x=>x.disabled=true);}
+  if(restringido){el.dataset.alcanceRestringido='true';el.querySelectorAll('input,[data-alcance-limpiar],[data-alcance-proyectos-modo]').forEach(x=>x.disabled=true);}
   actualizar(el);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-alcance-tab],[data-alcance-sub],[data-alcance-modo],[data-alcance-limpiar]');if(!t)return;
+  const t=e.target.closest('[data-alcance-tab],[data-alcance-sub],[data-alcance-modo],[data-alcance-proyectos-modo],[data-alcance-limpiar]');if(!t)return;
   const root=t.closest('[data-alcance-root]');if(!root)return;
   if(t.dataset.alcanceTab){activarTab(root,t.dataset.alcanceTab);return;}
   if(t.dataset.alcanceSub){activarSub(root,t.dataset.alcanceSub);return;}
   if(t.dataset.alcanceModo){activarModo(root,t.closest('[data-alcance-modos]'),t.dataset.alcanceModo);return;}
   if(t.disabled)return;
+  if(t.dataset.alcanceProyectosModo){activarProyectos(root,t.dataset.alcanceProyectosModo);return;}
   limpiarGrupo(root,t.dataset.alcanceLimpiar);
-  const grupo=root.querySelector(`[data-alcance-grupo="${t.dataset.alcanceLimpiar}"]`);if(grupo)grupo.checked=false;
   const input=root.querySelector(`[data-alcance-lista="${t.dataset.alcanceLimpiar}"] [data-alcance-buscar]`);
   if(input){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));}
   actualizar(root);
@@ -143,11 +153,8 @@ document.addEventListener('change',e=>{
   const global=root.querySelector('[data-alcance-todos]');
   if(t.matches('[data-alcance-todos]')&&t.checked){
     root.querySelector('[data-alcance-proyecto]').checked=false;
-    grupos.forEach(k=>{root.querySelector(`[data-alcance-grupo="${k}"]`).checked=false;limpiarGrupo(root,k);});
+    grupos.forEach(k=>limpiarGrupo(root,k));
   }else if(t.matches('[data-alcance-proyecto]')&&t.checked)global.checked=false;
-  else if(t.matches('[data-alcance-grupo]')){
-    if(t.checked)global.checked=false;
-    else limpiarGrupo(root,t.dataset.alcanceGrupo);
-  }
+  else if(t.checked&&grupos.includes(t.dataset.alcance))global.checked=false;
   actualizar(root);
 });

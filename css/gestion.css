@@ -1139,3 +1139,16 @@ dialog.programar{
 dialog.programar #dlgBody{max-height:calc(100dvh - var(--prg-modal-top) - 8px);overflow-anchor:none}
 dialog.programar [data-alcance-proyectos-listado][hidden],dialog.programar [data-alcance-proyectos-general][hidden]{display:none!important}
 dialog.programar [data-alcance-proyectos-modo]:disabled{cursor:default;opacity:.75}
+
+/* GESTIÓN v0.16.16 · Tarjetas en modo Instancia: columnas estables. */
+.pry-titulo.pry-titulo-alcance{
+  display:grid;grid-template-columns:minmax(0,1fr) 110px 100px;
+  align-items:start;gap:8px;
+}
+.pry-titulo-alcance>strong{min-width:0}
+.pry-titulo-alcance>.pry-alcance{justify-self:start}
+.pry-titulo-alcance>.estatus{justify-self:end}
+@media(max-width:480px){
+  .pry-titulo.pry-titulo-alcance{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px 8px}
+  .pry-titulo-alcance>strong{grid-column:1/-1}
+}

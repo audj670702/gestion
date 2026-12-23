@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="./assets/branding/scad-gestion-icono.png">
   <script>window.__gestionInstallPrompt=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__gestionInstallPrompt=e;});window.addEventListener("appinstalled",function(){window.__gestionInstallPrompt=null;});</script>
   <link rel="stylesheet" href="./css/gestion.css?v=0.16.16">
+  <link rel="stylesheet" href="./css/asistenteIa.css?v=0.1.0">
 
   <style>
     .app-splash{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#fff;opacity:1;transition:opacity .65s ease;pointer-events:auto}
@@ -29,6 +30,7 @@
       <div class="brand-context"><span class="brand-label">ESPACIO DE TRABAJO</span><span id="eoName"></span><span id="modoTxt" class="brand-modo" hidden></span></div>
     </div>
     <div class="top-actions">
+      <button id="scadIaOpen" type="button" aria-haspopup="dialog" aria-controls="scadIaChat">✦ Asistente IA</button>
       <button id="btnLoginTop" class="btn pri sm" type="button" hidden>Iniciar sesión</button>
       <button id="installButton" class="install-button" type="button" hidden>Instalar app</button>
       <button id="account" class="account-trigger" type="button" hidden aria-label="Abrir menú de cuenta" aria-controls="accountMenu" aria-expanded="false">
@@ -69,6 +71,7 @@
   <footer class="ver" id="ver"></footer>
 
   <script type="module" src="./js/app.js?v=0.16.16"></script>
+  <script type="module" src="./js/asistenteIa.js?v=0.1.0"></script>
 </body>
 </html>
 

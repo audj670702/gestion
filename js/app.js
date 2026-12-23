@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.12
+// SCaD Gestión · App · v0.16.13
+// v0.16.13: modal Programar, participación por pestañas y valores iniciales explícitos.
 // Consulta parcial de registros por referencia explícita de instancia.
 // v0.16.11: filtros múltiples, período, resumen y limpieza global en Programación.
 // v0.16.10: presentación de Programación; sin cambios en acciones, permisos ni backend.
@@ -55,9 +56,9 @@ import { documentoLegal } from "./legal.js";
 import {
   abrirProgramacion, repintarProgramacion, setContexto, actividades, buscarActividad, idDe, listaHtml, deHoy,
   inicio, fin, hora, titulo, tipoDe, lugar, detalle, todoDia, origenDe, cumplida, programada, sinCumplir, colorDe
-} from "./programacion.js?v=0.16.11";
+} from "./programacion.js?v=0.16.13";
 
-import { alcanceFormulario, leerAlcance, alcanceTexto } from "./programacionAlcance.js?v=0.14.0";
+import { alcanceFormulario, leerAlcance, alcanceTexto, conectarAlcance } from "./programacionAlcance.js?v=0.16.13";
 
 import { minutaEditorHtml, leerMinuta, conectarMinutaEditor, exportarActividadPdf } from "./actividadMinuta.js?v=0.16.9";
 
@@ -71,7 +72,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.12";
+export const VERSION = "GESTION_APP v0.16.13";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -2944,12 +2945,13 @@ function dlgProgramar(a = null, proyectoId = "", fechaSeleccionada = "") {
   const pid = a ? (a.proyectoId || "") : (proyectoId || (P.length === 1 && requiereProyecto ? P[0].id : ""));
   const s = a ? inicio(a) : null, e = a ? fin(a) : null;
   const tipoSel = a ? tipoDe(a) : "";
-  const permisos = a?.gestionProgramacion || { proyectosIds: a?.proyectosIds || (pid ? [pid] : []), visibilidad: pid ? { porProyecto: true } : { usuariosIds: [S.ctx.usuario.usrId] } };
+  const permisos = a?.gestionProgramacion || { proyectosIds: a?.proyectosIds || (pid ? [pid] : []), visibilidad: a ? (pid ? { porProyecto: true } : { usuariosIds: [S.ctx.usuario.usrId] }) : { todos: true }, participantesIds: [] };
   dialogo(`<div class="prg-form">
     <section class="prg-form-main" aria-label="Datos de la actividad">
-      <label class="f">Actividad<input id="aTit" maxlength="180" value="${esc(a ? titulo(a) : "")}" placeholder="Ej. Llamada con el enlace de SIOP"></label>
+      <h4 class="prg-form-heading">Actividad</h4>
+      <label class="f">Nombre<input id="aTit" maxlength="180" value="${esc(a ? titulo(a) : "")}" placeholder="Ej. Llamada con el enlace de SIOP"></label>
       <div class="prg-form-pair">
-        <label class="f">Tipo<select id="aTipo">${tipos.map(t => `<option value="${esc(t.id)}" ${t.etiqueta === tipoSel ? "selected" : ""}>${esc(t.etiqueta)}</option>`).join("")}</select></label>
+        <label class="f">Tipo<select id="aTipo" required><option value="" ${!tipos.some(t=>t.etiqueta===tipoSel)?"selected":""}>Seleccionar</option>${tipos.map(t => `<option value="${esc(t.id)}" ${t.etiqueta === tipoSel ? "selected" : ""}>${esc(t.etiqueta)}</option>`).join("")}</select></label>
         <label class="f">Responsable<select id="aResponsable"><option value="">Sin asignar</option>${(opcionesAlcance.usuarios || []).map(u => `<option value="${esc(u.id)}" ${a?.responsableId === u.id ? "selected" : ""}>${esc(u.nombre)}</option>`).join("")}</select></label>
       </div>
       <fieldset class="prg-form-schedule">
@@ -2962,27 +2964,26 @@ function dlgProgramar(a = null, proyectoId = "", fechaSeleccionada = "") {
         </div>
       </fieldset>
     </section>
-    <details class="prg-form-panel"${a?.vinculosRestringidos ? " open" : ""}>
-      <summary><strong>Proyectos, visibilidad y participantes</strong><span class="prg-form-summary">Visibilidad · <span id="aVisResumen">${esc(alcanceTexto(permisos) || "Selecciona quién puede ver la actividad")}</span></span></summary>
-      <div class="prg-form-panel-body">
-        ${a?.vinculosRestringidos ? `<p class="muted xs">La actividad incluye proyectos fuera de tu acceso; sus vínculos se conservarán al guardar.</p>` : ""}
-        ${alcanceFormulario(opcionesAlcance, permisos)}
-      </div>
-    </details>
-    <details class="prg-form-panel">
-      <summary><strong>Lugar, detalle y enlace</strong><span class="prg-form-summary">Opcional</span></summary>
+    <section class="prg-form-panel prg-form-part" aria-label="Participación">
+      <h4 class="prg-form-heading">Participación</h4>
+      ${a?.vinculosRestringidos ? `<p class="muted xs prg-form-aviso">La actividad incluye proyectos fuera de tu acceso; sus vínculos se conservarán al guardar.</p>` : ""}
+      ${alcanceFormulario(opcionesAlcance, permisos)}
+    </section>
+    <section class="prg-form-panel prg-form-lugar" aria-label="Lugar, detalle y enlace">
+      <h4 class="prg-form-heading">Lugar, detalle y enlace <span>Opcional</span></h4>
       <div class="prg-form-panel-body">
         <div class="prg-form-pair">
-          <label class="f">Lugar<input id="aLugar" maxlength="240" value="${esc(a ? lugar(a) : "")}"></label>
+          <label class="f">Lugar<input id="aLugar" maxlength="240" placeholder="Lugar de la actividad" value="${esc(a ? lugar(a) : "")}"></label>
           <label class="f">Enlace<input id="aEnl" type="url" maxlength="500" value="${esc(a?.enlace || "")}" placeholder="https://"></label>
         </div>
-        <label class="f">Detalle<textarea id="aDet" rows="2">${esc(a ? detalle(a) : "")}</textarea></label>
+        <label class="f">Detalle<textarea id="aDet" rows="3" placeholder="Indicaciones o información complementaria…">${esc(a ? detalle(a) : "")}</textarea></label>
       </div>
-    </details>
+    </section>
   </div>
 `,
   () => {
     const fechaV = $("#aFecha").value, todo = $("#aTodo").checked, hi = $("#aHoraIni").value, hf = $("#aHoraFin").value;
+    if (!$("#aTipo").value) { aviso("Selecciona el tipo de actividad.", "bad"); $("#aTipo").focus(); return; }
     let alcance;try{alcance=a?.vinculosRestringidos ? {...a.gestionProgramacion} : leerAlcance($("#dlgBody"));}catch(error){aviso(error.message,"bad");return;}
     const datos = {
       revision: a?.revision || "", responsableId: $("#aResponsable").value,
@@ -3001,15 +3002,7 @@ function dlgProgramar(a = null, proyectoId = "", fechaSeleccionada = "") {
     datos.fin = fn ? fn.toISOString() : "";
     return tarea(() => api("ACT_GUARDAR", datos), { mensajeOk: a ? "Actividad actualizada." : "Actividad programada." }).then(trasActividad);
   }, { textoBoton: a ? "Guardar" : "Programar", tituloProgramacion: a ? "Editar actividad" : "Programar actividad" });
-  if (a?.vinculosRestringidos) $("#dlgBody").querySelectorAll(".prg-alcance input, .prg-alcance select").forEach(x => x.disabled = true);
-  const resumen = $("#aVisResumen");
-  resumen.closest("details").addEventListener("change", () => {
-    try {
-      resumen.textContent = alcanceTexto(leerAlcance($("#dlgBody")));
-    } catch (error) {
-      resumen.textContent = error.message;
-    }
-  });
+  conectarAlcance($("#dlgBody"),{restringido:a?.vinculosRestringidos===true});
 }
 
 // ── Diálogos ─────────────────────────────────────────────────

@@ -1062,7 +1062,7 @@ main.inicio .inicio-ambito-fila .bien-fecha{margin:0 0 0 auto;line-height:1.2}
 @media(max-width:650px){.prg-consulta #prgCampos{grid-template-columns:repeat(2,minmax(0,1fr))}.prg-consulta .prg-campo-filtro:nth-child(3n) .prg-multi-pop{left:0;right:auto}.prg-consulta .prg-campo-filtro:nth-child(2n) .prg-multi-pop{left:auto;right:0}}
 @media(max-width:480px){.prg-consulta .prg-herramientas{display:grid;grid-template-columns:1fr 1fr;gap:5px}.prg-consulta .prg-busqueda{grid-column:1/-1}.prg-consulta .prg-filtros-btn,.prg-consulta .prg-limpiar-global{width:100%}.prg-consulta .prg-resumen-op b{font-size:15px}.prg-consulta .prg-resumen-op span{font-size:10px}}
 
-/* PROGRAMAR ACTIVIDAD · v0.16.14 — únicamente el modal de programación. */
+/* PROGRAMAR ACTIVIDAD · v0.16.15 — únicamente el modal de programación. */
 dialog.programar{width:clamp(0px,94vw,1040px);max-width:calc(100vw - 16px)}
 dialog.programar #dlgBody{max-height:92dvh}
 dialog.programar .prg-form{gap:10px;padding:12px}
@@ -1103,7 +1103,7 @@ dialog.programar .prg-part-nota{margin:7px 4px;color:var(--muted);font-size:11px
 dialog.programar :is(button,input,select,textarea):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 @media(max-width:600px){dialog.programar{width:calc(100vw - 16px)}dialog.programar .prg-form{padding:8px;gap:8px}dialog.programar .prg-alcance-opciones{grid-template-columns:1fr}dialog.programar .prg-part-tabs button{font-size:11px;gap:3px}dialog.programar .prg-part-body{height:215px}dialog.programar .prg-form .f :is(input,select,textarea){font-size:16px}}
 
-/* PROGRAMAR ACTIVIDAD · v0.16.14: jerarquía de bloques y navegación secundaria. */
+/* PROGRAMAR ACTIVIDAD · v0.16.15: jerarquía de bloques y navegación secundaria. */
 dialog.programar .prg-form-bloque.prg-form-main{display:block;padding:0}
 dialog.programar .prg-form-main-body{display:grid;gap:9px;padding:10px 12px 12px}
 dialog.programar .prg-form-bloque>.prg-form-heading{margin:0;background:#2166a9;color:#fff;border:0;padding:9px 12px;min-height:34px;cursor:pointer;list-style:none;user-select:none;box-sizing:border-box}
@@ -1129,3 +1129,13 @@ dialog.programar [data-alcance-sub-pane][hidden]{display:none!important}
   dialog.programar .prg-vis-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
   dialog.programar .prg-part-subtabs button{min-height:34px;font-size:11px}
 }
+
+/* PROGRAMAR ACTIVIDAD · v0.16.15 — anclaje superior y vinculación explícita. */
+dialog.programar{
+  --prg-modal-top:clamp(8px,4dvh,32px);
+  position:fixed;inset:var(--prg-modal-top) 0 auto;
+  margin:0 auto;max-height:calc(100dvh - var(--prg-modal-top) - 8px);
+}
+dialog.programar #dlgBody{max-height:calc(100dvh - var(--prg-modal-top) - 8px);overflow-anchor:none}
+dialog.programar [data-alcance-proyectos-listado][hidden],dialog.programar [data-alcance-proyectos-general][hidden]{display:none!important}
+dialog.programar [data-alcance-proyectos-modo]:disabled{cursor:default;opacity:.75}

@@ -1062,7 +1062,7 @@ main.inicio .inicio-ambito-fila .bien-fecha{margin:0 0 0 auto;line-height:1.2}
 @media(max-width:650px){.prg-consulta #prgCampos{grid-template-columns:repeat(2,minmax(0,1fr))}.prg-consulta .prg-campo-filtro:nth-child(3n) .prg-multi-pop{left:0;right:auto}.prg-consulta .prg-campo-filtro:nth-child(2n) .prg-multi-pop{left:auto;right:0}}
 @media(max-width:480px){.prg-consulta .prg-herramientas{display:grid;grid-template-columns:1fr 1fr;gap:5px}.prg-consulta .prg-busqueda{grid-column:1/-1}.prg-consulta .prg-filtros-btn,.prg-consulta .prg-limpiar-global{width:100%}.prg-consulta .prg-resumen-op b{font-size:15px}.prg-consulta .prg-resumen-op span{font-size:10px}}
 
-/* PROGRAMAR ACTIVIDAD · v0.16.13 — únicamente el modal de programación. */
+/* PROGRAMAR ACTIVIDAD · v0.16.14 — únicamente el modal de programación. */
 dialog.programar{width:clamp(0px,94vw,1040px);max-width:calc(100vw - 16px)}
 dialog.programar #dlgBody{max-height:92dvh}
 dialog.programar .prg-form{gap:10px;padding:12px}
@@ -1102,3 +1102,30 @@ dialog.programar [data-alcance-proyecto-aviso]{margin-left:auto;color:var(--mute
 dialog.programar .prg-part-nota{margin:7px 4px;color:var(--muted);font-size:11px;line-height:1.35}
 dialog.programar :is(button,input,select,textarea):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 @media(max-width:600px){dialog.programar{width:calc(100vw - 16px)}dialog.programar .prg-form{padding:8px;gap:8px}dialog.programar .prg-alcance-opciones{grid-template-columns:1fr}dialog.programar .prg-part-tabs button{font-size:11px;gap:3px}dialog.programar .prg-part-body{height:215px}dialog.programar .prg-form .f :is(input,select,textarea){font-size:16px}}
+
+/* PROGRAMAR ACTIVIDAD · v0.16.14: jerarquía de bloques y navegación secundaria. */
+dialog.programar .prg-form-bloque.prg-form-main{display:block;padding:0}
+dialog.programar .prg-form-main-body{display:grid;gap:9px;padding:10px 12px 12px}
+dialog.programar .prg-form-bloque>.prg-form-heading{margin:0;background:#2166a9;color:#fff;border:0;padding:9px 12px;min-height:34px;cursor:pointer;list-style:none;user-select:none;box-sizing:border-box}
+dialog.programar .prg-form-bloque>.prg-form-heading::-webkit-details-marker{display:none}
+dialog.programar .prg-form-bloque>.prg-form-heading span{margin-left:auto;color:#e5efff}
+dialog.programar .prg-form-bloque>.prg-form-heading i{width:8px;height:8px;flex:none;margin-right:3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+dialog.programar .prg-form-bloque[open]>.prg-form-heading i{transform:rotate(45deg)}
+dialog.programar .prg-form-bloque:not([open])>:not(summary){display:none!important}
+dialog.programar .prg-form-bloque>summary:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+dialog.programar .prg-part-tabs{background:#dceafa;border:1px solid #c5daf0}
+dialog.programar .prg-part-tabs button{color:#245d91}
+dialog.programar .prg-part-tabs button.on{background:#a8ccec;color:#143c64;box-shadow:0 1px 2px #153a5c12}
+dialog.programar .prg-part-tabs button span:not(:empty){background:#c4ddf5}
+dialog.programar .prg-part-tabs button.on span:not(:empty){background:#eaf4ff}
+dialog.programar .prg-part-subtabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px;margin:0 0 8px;background:#f3f7fc;border:1px solid #dbe5f0;border-radius:7px;position:sticky;top:0;z-index:1}
+dialog.programar .prg-vis-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+dialog.programar .prg-part-subtabs button{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:29px;border:1px solid transparent;border-radius:4px;padding:4px 5px;background:transparent;color:#4c657d;font:inherit;font-weight:600;font-size:11px;line-height:1.2;white-space:normal;cursor:pointer}
+dialog.programar .prg-part-subtabs button.on{background:#e0edfa;border-color:#b6cde5;color:#195b99}
+dialog.programar .prg-part-subtabs button span:not(:empty){font-size:10px;padding:1px 4px;border-radius:4px;background:#d6e7f7;color:#195b99}
+dialog.programar [data-alcance-sub-pane][hidden]{display:none!important}
+@media(max-width:600px){
+  dialog.programar .prg-form-main-body{padding:8px 9px 9px}
+  dialog.programar .prg-vis-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  dialog.programar .prg-part-subtabs button{min-height:34px;font-size:11px}
+}

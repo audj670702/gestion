@@ -1,5 +1,5 @@
-// SCaD Gestión · App · v0.16.13
-// v0.16.13: modal Programar, participación por pestañas y valores iniciales explícitos.
+// SCaD Gestión · App · v0.16.14
+// v0.16.14: modal Programar, participación por pestañas y valores iniciales explícitos.
 // Consulta parcial de registros por referencia explícita de instancia.
 // v0.16.11: filtros múltiples, período, resumen y limpieza global en Programación.
 // v0.16.10: presentación de Programación; sin cambios en acciones, permisos ni backend.
@@ -56,9 +56,9 @@ import { documentoLegal } from "./legal.js";
 import {
   abrirProgramacion, repintarProgramacion, setContexto, actividades, buscarActividad, idDe, listaHtml, deHoy,
   inicio, fin, hora, titulo, tipoDe, lugar, detalle, todoDia, origenDe, cumplida, programada, sinCumplir, colorDe
-} from "./programacion.js?v=0.16.13";
+} from "./programacion.js?v=0.16.14";
 
-import { alcanceFormulario, leerAlcance, alcanceTexto, conectarAlcance } from "./programacionAlcance.js?v=0.16.13";
+import { alcanceFormulario, leerAlcance, alcanceTexto, conectarAlcance } from "./programacionAlcance.js?v=0.16.14";
 
 import { minutaEditorHtml, leerMinuta, conectarMinutaEditor, exportarActividadPdf } from "./actividadMinuta.js?v=0.16.9";
 
@@ -72,7 +72,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.13";
+export const VERSION = "GESTION_APP v0.16.14";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -2947,8 +2947,9 @@ function dlgProgramar(a = null, proyectoId = "", fechaSeleccionada = "") {
   const tipoSel = a ? tipoDe(a) : "";
   const permisos = a?.gestionProgramacion || { proyectosIds: a?.proyectosIds || (pid ? [pid] : []), visibilidad: a ? (pid ? { porProyecto: true } : { usuariosIds: [S.ctx.usuario.usrId] }) : { todos: true }, participantesIds: [] };
   dialogo(`<div class="prg-form">
-    <section class="prg-form-main" aria-label="Datos de la actividad">
-      <h4 class="prg-form-heading">Actividad</h4>
+    <details class="prg-form-main prg-form-bloque" id="prgBloqueActividad" open>
+      <summary class="prg-form-heading">Actividad <i aria-hidden="true"></i></summary>
+      <div class="prg-form-main-body">
       <label class="f">Nombre<input id="aTit" maxlength="180" value="${esc(a ? titulo(a) : "")}" placeholder="Ej. Llamada con el enlace de SIOP"></label>
       <div class="prg-form-pair">
         <label class="f">Tipo<select id="aTipo" required><option value="" ${!tipos.some(t=>t.etiqueta===tipoSel)?"selected":""}>Seleccionar</option>${tipos.map(t => `<option value="${esc(t.id)}" ${t.etiqueta === tipoSel ? "selected" : ""}>${esc(t.etiqueta)}</option>`).join("")}</select></label>
@@ -2963,14 +2964,15 @@ function dlgProgramar(a = null, proyectoId = "", fechaSeleccionada = "") {
           <label class="f">Término<input type="time" id="aHoraFin" value="${e && !todoDia(a) ? hhmm(e) : ""}" ${a && todoDia(a) ? "disabled" : ""}></label>
         </div>
       </fieldset>
-    </section>
-    <section class="prg-form-panel prg-form-part" aria-label="Participación">
-      <h4 class="prg-form-heading">Participación</h4>
+      </div>
+    </details>
+    <details class="prg-form-panel prg-form-part prg-form-bloque" id="prgBloqueParticipacion" open>
+      <summary class="prg-form-heading">Participación <i aria-hidden="true"></i></summary>
       ${a?.vinculosRestringidos ? `<p class="muted xs prg-form-aviso">La actividad incluye proyectos fuera de tu acceso; sus vínculos se conservarán al guardar.</p>` : ""}
       ${alcanceFormulario(opcionesAlcance, permisos)}
-    </section>
-    <section class="prg-form-panel prg-form-lugar" aria-label="Lugar, detalle y enlace">
-      <h4 class="prg-form-heading">Lugar, detalle y enlace <span>Opcional</span></h4>
+    </details>
+    <details class="prg-form-panel prg-form-lugar prg-form-bloque" id="prgBloqueLugar" open>
+      <summary class="prg-form-heading">Lugar, detalle y enlace <span>Opcional</span><i aria-hidden="true"></i></summary>
       <div class="prg-form-panel-body">
         <div class="prg-form-pair">
           <label class="f">Lugar<input id="aLugar" maxlength="240" placeholder="Lugar de la actividad" value="${esc(a ? lugar(a) : "")}"></label>
@@ -2978,26 +2980,26 @@ function dlgProgramar(a = null, proyectoId = "", fechaSeleccionada = "") {
         </div>
         <label class="f">Detalle<textarea id="aDet" rows="3" placeholder="Indicaciones o información complementaria…">${esc(a ? detalle(a) : "")}</textarea></label>
       </div>
-    </section>
+    </details>
   </div>
 `,
   () => {
     const fechaV = $("#aFecha").value, todo = $("#aTodo").checked, hi = $("#aHoraIni").value, hf = $("#aHoraFin").value;
-    if (!$("#aTipo").value) { aviso("Selecciona el tipo de actividad.", "bad"); $("#aTipo").focus(); return; }
-    let alcance;try{alcance=a?.vinculosRestringidos ? {...a.gestionProgramacion} : leerAlcance($("#dlgBody"));}catch(error){aviso(error.message,"bad");return;}
+    if (!$("#aTipo").value) { $("#prgBloqueActividad").open=true; aviso("Selecciona el tipo de actividad.", "bad"); $("#aTipo").focus(); return; }
+    let alcance;try{alcance=a?.vinculosRestringidos ? {...a.gestionProgramacion} : leerAlcance($("#dlgBody"));}catch(error){$("#prgBloqueParticipacion").open=true; aviso(error.message,"bad");return;}
     const datos = {
       revision: a?.revision || "", responsableId: $("#aResponsable").value,
       ...alcance, actividadId: a?.id || "", proyectoId: alcance.proyectosIds[0] || "", titulo: $("#aTit").value.trim(), tipoId: $("#aTipo").value,
       todoElDia: todo, lugar: $("#aLugar").value.trim(), descripcion: $("#aDet").value.trim(), enlace: $("#aEnl").value.trim(),
       vista: S.modo, visibleCliente: $("#aVis")?.checked === true
     };
-    if (requiereProyecto && !datos.proyectoId) { aviso("Elige el proyecto.", "bad"); return; }
-    if (!datos.titulo) { aviso("Escribe el nombre de la actividad.", "bad"); return; }
-    if (!fechaV || (!todo && !hi)) { aviso(todo ? "Indica la fecha." : "Indica la fecha y la hora de inicio.", "bad"); return; }
-    if (datos.enlace && !/^https?:\/\//i.test(datos.enlace)) { aviso("El enlace debe iniciar con https://", "bad"); return; }
+    if (requiereProyecto && !datos.proyectoId) { $("#prgBloqueParticipacion").open=true; aviso("Elige el proyecto.", "bad"); return; }
+    if (!datos.titulo) { $("#prgBloqueActividad").open=true; aviso("Escribe el nombre de la actividad.", "bad"); return; }
+    if (!fechaV || (!todo && !hi)) { $("#prgBloqueActividad").open=true; aviso(todo ? "Indica la fecha." : "Indica la fecha y la hora de inicio.", "bad"); return; }
+    if (datos.enlace && !/^https?:\/\//i.test(datos.enlace)) { $("#prgBloqueLugar").open=true; aviso("El enlace debe iniciar con https://", "bad"); return; }
     const ini = new Date(`${fechaV}T${todo ? "00:00" : hi}`);
     const fn = !todo && hf ? new Date(`${fechaV}T${hf}`) : null;
-    if (fn && fn <= ini) { aviso("La hora de término debe ser posterior al inicio.", "bad"); return; }
+    if (fn && fn <= ini) { $("#prgBloqueActividad").open=true; aviso("La hora de término debe ser posterior al inicio.", "bad"); return; }
     datos.inicio = ini.toISOString();
     datos.fin = fn ? fn.toISOString() : "";
     return tarea(() => api("ACT_GUARDAR", datos), { mensajeOk: a ? "Actividad actualizada." : "Actividad programada." }).then(trasActividad);

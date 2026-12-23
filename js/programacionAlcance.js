@@ -1,4 +1,4 @@
-// SCaD Gestión · Participación de actividades · v0.16.13
+// SCaD Gestión · Participación de actividades · v0.16.14
 const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const roles=[{id:'DIRECCION',nombre:'Dirección'},{id:'OPERACION',nombre:'Operación'},{id:'INSTANCIA',nombre:'Instancia'}];
 const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -14,11 +14,16 @@ export function alcanceFormulario(opc, g) {
   const v=g?.visibilidad||{}, selected=g||{}, global=v.todos===true;
   const opciones=(nombre,items,ids=[])=>{
     const elegidosSet=new Set((ids||[]).map(String));
-    return `<div class="prg-alcance-lista" data-alcance-lista="${nombre}"><div class="prg-alcance-busqueda"><input type="search" placeholder="Buscar…" aria-label="Buscar ${nombre.toLowerCase()}" data-alcance-buscar><button type="button" data-alcance-limpiar="${nombre}">Limpiar</button></div><div class="prg-alcance-opciones">${items.map(x=>`<label class="check"><input type="checkbox" data-alcance="${nombre}" value="${escapeHtml(x.id)}" ${elegidosSet.has(String(x.id))?'checked':''}><span>${escapeHtml([x.folio,x.nombre].filter(Boolean).join(' · '))}</span></label>`).join('')||'<p class="muted xs">Sin opciones disponibles.</p>'}</div></div>`;
+    return `<div class="prg-alcance-lista" data-alcance-lista="${nombre}"><div class="prg-alcance-busqueda"><input type="search" placeholder="Buscar…" aria-label="Buscar ${nombre.toLowerCase()}" data-alcance-buscar><button type="button" data-alcance-limpiar="${nombre}">Limpiar</button></div><div class="prg-alcance-opciones">${items.map(x=>`<label class="check"><input type="checkbox" data-alcance="${nombre}" value="${escapeHtml(x.id)}" ${elegidosSet.has(String(x.id))?'checked':''}><span>${escapeHtml([x.folio,x.nombre].filter(Boolean).join(' · '))}</span></label>`).join('')||'<p class="muted xs">Sin opciones disponibles.</p>'}</div>${items.length?'<p class="muted xs" data-alcance-vacio hidden>Sin coincidencias.</p>':''}</div>`;
   };
+  const modoBarra=(nombre,etiqueta)=>`<nav class="prg-part-subtabs" aria-label="Filtrar ${nombre.toLowerCase()}" data-alcance-modos="${nombre}"><button type="button" data-alcance-modo="todos" aria-pressed="true" class="on">Todos</button><button type="button" data-alcance-modo="seleccionados" aria-pressed="false">${etiqueta}<span data-alcance-modo-count="${nombre}"></span></button></nav>`;
+  const visTabs=[['Organizacion','Organización'],['Proyecto','Proyectos vinculados'],['Roles','Roles'],['Instancias','Instancias'],['Usuarios','Usuarios']];
+  const visActiva=global?'Organizacion':v.porProyecto?'Proyecto':v.roles?.length?'Roles':v.instanciasIds?.length?'Instancias':v.usuariosIds?.length?'Usuarios':'Organizacion';
+  const visBarra=`<nav class="prg-part-subtabs prg-vis-tabs" role="tablist" aria-label="Criterios de visibilidad">${visTabs.map(([k,et])=>`<button type="button" role="tab" id="prg-vis-tab-${k}" data-alcance-sub="${k}" aria-controls="prg-vis-pane-${k}" aria-selected="${visActiva===k}" tabindex="${visActiva===k?'0':'-1'}" class="${visActiva===k?'on':''}">${et}<span data-alcance-sub-count="${k}"></span></button>`).join('')}</nav>`;
+  const visPane=(k,html)=>`<div role="tabpanel" id="prg-vis-pane-${k}" aria-labelledby="prg-vis-tab-${k}" data-alcance-sub-pane="${k}" ${visActiva===k?'':'hidden'}>${html}</div>`;
   const gruposHtml=[['Roles',roles,v.roles],['Instancias',opc.instancias||[],v.instanciasIds],['Usuarios',opc.usuarios||[],v.usuariosIds]].map(([nombre,items,ids])=>{
     const activos=global?[]:(ids||[]);
-    return `<div class="prg-vis-grupo"><label class="check"><input type="checkbox" data-alcance-grupo="${nombre}" ${activos.length?'checked':''}><span>${nombre}</span><span class="prg-vis-conteo" data-alcance-conteo="${nombre}">${activos.length||''}</span></label><div data-alcance-detalle="${nombre}" ${activos.length?'':'hidden'}>${opciones(nombre,items,activos)}</div></div>`;
+    return visPane(nombre,`<div class="prg-vis-grupo"><label class="check"><input type="checkbox" data-alcance-grupo="${nombre}" ${activos.length?'checked':''}><span>${nombre}</span><span class="prg-vis-conteo" data-alcance-conteo="${nombre}">${activos.length||''}</span></label><div data-alcance-detalle="${nombre}" ${activos.length?'':'hidden'}>${opciones(nombre,items,activos)}</div></div>`);
   }).join('');
   return `<div class="prg-alcance prg-participacion" data-alcance-root>
     <nav class="prg-part-tabs" role="tablist" aria-label="Participación">
@@ -26,15 +31,18 @@ export function alcanceFormulario(opc, g) {
     </nav>
     <div class="prg-part-body">
       <section id="prg-pane-Proyectos" role="tabpanel" aria-labelledby="prg-tab-Proyectos" data-alcance-pane="Proyectos">
+        ${modoBarra('Proyectos','Vinculados')}
         ${opciones('Proyectos',opc.proyectos||[],selected.proyectosIds)}
       </section>
       <section id="prg-pane-Visibilidad" role="tabpanel" aria-labelledby="prg-tab-Visibilidad" data-alcance-pane="Visibilidad" hidden>
-        <label class="check prg-vis-global"><input type="checkbox" data-alcance-todos ${global?'checked':''}><span>Toda la organización</span></label>
-        <div class="prg-vis-grupo"><label class="check"><input type="checkbox" data-alcance-proyecto ${!global&&v.porProyecto?'checked':''}><span>Proyectos vinculados</span><small data-alcance-proyecto-aviso hidden>Vincula un proyecto</small></label></div>
+        ${visBarra}
+        ${visPane("Organizacion",`<label class="check prg-vis-global"><input type="checkbox" data-alcance-todos ${global?'checked':''}><span>Toda la organización</span></label>`)}
+        ${visPane("Proyecto",`<div class="prg-vis-grupo"><label class="check"><input type="checkbox" data-alcance-proyecto ${!global&&v.porProyecto?'checked':''}><span>Proyectos vinculados</span><small data-alcance-proyecto-aviso hidden>Vincula un proyecto</small></label></div>`)}
         ${gruposHtml}
         <p class="prg-part-nota">Los participantes, el autor, el responsable y los administradores pueden consultar la actividad.</p>
       </section>
       <section id="prg-pane-Participantes" role="tabpanel" aria-labelledby="prg-tab-Participantes" data-alcance-pane="Participantes" hidden>
+        ${modoBarra('Participantes','Seleccionados')}
         ${opciones('Participantes',opc.usuarios||[],selected.participantesIds)}
         <p class="prg-part-nota">Los participantes tienen acceso de consulta a la actividad.</p>
       </section>
@@ -57,10 +65,28 @@ function activarTab(root,k){
   root.querySelectorAll('[data-alcance-pane]').forEach(p=>p.hidden=p.dataset.alcancePane!==k);
   const body=root.querySelector('.prg-part-body');if(body)body.scrollTop=0;
 }
+function activarSub(root,k){
+  root.querySelectorAll('[data-alcance-sub]').forEach(b=>{const on=b.dataset.alcanceSub===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;});
+  root.querySelectorAll('[data-alcance-sub-pane]').forEach(p=>p.hidden=p.dataset.alcanceSubPane!==k);
+}
+function filtrarLista(lista){
+  if(!lista)return;
+  const q=norm(lista.querySelector('[data-alcance-buscar]')?.value), solo=lista.dataset.alcanceModo==='seleccionados';
+  const filas=[...lista.querySelectorAll('.prg-alcance-opciones label')];
+  filas.forEach(x=>x.hidden=!norm(x.textContent).includes(q)||(solo&&!x.querySelector('input').checked));
+  const vacio=lista.querySelector('[data-alcance-vacio]');if(vacio){vacio.hidden=filas.some(x=>!x.hidden);vacio.textContent=solo&&!q?'Sin selecciones.':'Sin coincidencias.';}
+}
+function activarModo(root,barra,modo){
+  barra.querySelectorAll('[data-alcance-modo]').forEach(b=>{const on=b.dataset.alcanceModo===modo;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  const lista=root.querySelector(`[data-alcance-lista="${barra.dataset.alcanceModos}"]`);
+  lista.dataset.alcanceModo=modo;filtrarLista(lista);
+}
 function actualizar(root){
   for(const k of ['Proyectos','Participantes']){
     const n=elegidos(root,k).length, b=root.querySelector(`[data-alcance-tab-count="${k}"]`);
     b.textContent=n?String(n):'';
+    root.querySelector(`[data-alcance-modo-count="${k}"]`).textContent=n?String(n):'';
+    filtrarLista(root.querySelector(`[data-alcance-lista="${k}"]`));
   }
   const global=root.querySelector('[data-alcance-todos]').checked, proyecto=root.querySelector('[data-alcance-proyecto]');
   // El criterio sólo es seleccionable si existe un proyecto; si ya estaba marcado y se quita
@@ -72,10 +98,15 @@ function actualizar(root){
   root.querySelector('[data-alcance-proyecto-aviso]').hidden=!sinProyectos;
   const n=Number(proyecto.checked)+grupos.reduce((sum,k)=>sum+elegidos(root,k).length,0);
   root.querySelector('[data-alcance-tab-count="Visibilidad"]').textContent=global?'Todos':n?String(n):'';
+  root.querySelector('[data-alcance-sub-count="Organizacion"]').textContent=global?'✓':'';
+  root.querySelector('[data-alcance-sub-count="Proyecto"]').textContent=proyecto.checked?'✓':'';
   for(const k of grupos){
     const c=root.querySelector(`[data-alcance-grupo="${k}"]`), detalle=root.querySelector(`[data-alcance-detalle="${k}"]`);
     detalle.hidden=!c.checked;
-    root.querySelector(`[data-alcance-conteo="${k}"]`).textContent=elegidos(root,k).length||'';
+    const n=elegidos(root,k).length;
+    root.querySelector(`[data-alcance-conteo="${k}"]`).textContent=n||'';
+    root.querySelector(`[data-alcance-sub-count="${k}"]`).textContent=n?String(n):c.checked?'✓':'';
+    filtrarLista(root.querySelector(`[data-alcance-lista="${k}"]`));
   }
 }
 export function conectarAlcance(root, { restringido=false }={}){
@@ -84,9 +115,11 @@ export function conectarAlcance(root, { restringido=false }={}){
   actualizar(el);
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-alcance-tab],[data-alcance-limpiar]');if(!t)return;
+  const t=e.target.closest('[data-alcance-tab],[data-alcance-sub],[data-alcance-modo],[data-alcance-limpiar]');if(!t)return;
   const root=t.closest('[data-alcance-root]');if(!root)return;
   if(t.dataset.alcanceTab){activarTab(root,t.dataset.alcanceTab);return;}
+  if(t.dataset.alcanceSub){activarSub(root,t.dataset.alcanceSub);return;}
+  if(t.dataset.alcanceModo){activarModo(root,t.closest('[data-alcance-modos]'),t.dataset.alcanceModo);return;}
   if(t.disabled)return;
   limpiarGrupo(root,t.dataset.alcanceLimpiar);
   const grupo=root.querySelector(`[data-alcance-grupo="${t.dataset.alcanceLimpiar}"]`);if(grupo)grupo.checked=false;
@@ -96,15 +129,14 @@ document.addEventListener('click',e=>{
   root.dispatchEvent(new Event('change',{bubbles:true}));
 });
 document.addEventListener('keydown',e=>{
-  const t=e.target.closest('[data-alcance-tab]');if(!t||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
-  const root=t.closest('[data-alcance-root]'), botones=[...root.querySelectorAll('[data-alcance-tab]')],i=botones.indexOf(t);
+  const t=e.target.closest('[data-alcance-tab],[data-alcance-sub]');if(!t||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  const root=t.closest('[data-alcance-root]'), sub=Boolean(t.dataset.alcanceSub), botones=[...root.querySelectorAll(sub?'[data-alcance-sub]':'[data-alcance-tab]')],i=botones.indexOf(t);
   const j=e.key==='Home'?0:e.key==='End'?botones.length-1:(i+(e.key==='ArrowLeft'?-1:1)+botones.length)%botones.length;
-  e.preventDefault();activarTab(root,botones[j].dataset.alcanceTab);botones[j].focus();
+  e.preventDefault();if(sub)activarSub(root,botones[j].dataset.alcanceSub);else activarTab(root,botones[j].dataset.alcanceTab);botones[j].focus();
 });
 document.addEventListener('input',e=>{
   if(!e.target.matches('[data-alcance-buscar]'))return;
-  const q=norm(e.target.value);
-  e.target.closest('[data-alcance-lista]').querySelectorAll('.prg-alcance-opciones label').forEach(x=>x.hidden=!norm(x.textContent).includes(q));
+  filtrarLista(e.target.closest('[data-alcance-lista]'));
 });
 document.addEventListener('change',e=>{
   const t=e.target,root=t.closest('[data-alcance-root]');if(!root)return;

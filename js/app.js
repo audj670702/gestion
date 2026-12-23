@@ -1,4 +1,5 @@
-// SCaD Gestión · App · v0.16.11
+// SCaD Gestión · App · v0.16.12
+// Consulta parcial de registros por referencia explícita de instancia.
 // v0.16.11: filtros múltiples, período, resumen y limpieza global en Programación.
 // v0.16.10: presentación de Programación; sin cambios en acciones, permisos ni backend.
 // v0.16.9: adjuntos de minuta independientes de los proyectos; conserva adjuntos SEG.
@@ -70,7 +71,7 @@ import { cadenaHitosReporte, COLORES_HITOS, estatusHitos, consultarHitosPermitid
 import { consultarSeguimientos, fechaSeguimiento, filtrarSeguimientos, COLUMNAS_SEGUIMIENTO,
   valorSeguimiento, generarReporteSeguimientos, verificarConsultaSeguimientos } from "./reporteSeguimientos.js?v=0.16.2";
 
-export const VERSION = "GESTION_APP v0.16.11";
+export const VERSION = "GESTION_APP v0.16.12";
 const PANEL_URL = "https://www.scad.mx/panel-gestion";
 
 const ESTATUS = {
@@ -657,6 +658,9 @@ function pintarBienvenida() {
 }
 
 // ── Lista de proyectos (según la vista) ──────────────────────
+const esReferenciado = p => p?.alcanceConsulta === "REFERENCIADO";
+const etiquetaAlcance = p => esReferenciado(p)?"Referenciado":"Vinculado";
+let filtroAlcanceProyecto = "";
 const enEstatus = p => estatusEnAmbito(S.estatus, claveEstatus(p));
 const enResumen = p => S.resumen === "proyectos" || p.checklist?.[S.resumen] > 0;
 const responsable = p => p.responsableNombre || p.responsable?.nombre || "";
@@ -948,8 +952,9 @@ function tituloConsultaProInicio() {
 
 const COLS_PRO = [
   { id: "folio", t: "Folio", valor: p => p.folio },
-  { id: "nombre", t: "Proyecto", valor: p => p.nombre },
+  { id: "nombre", t: "Proyecto", valor: p => p.nombre + (esReferenciado(p)?" · Referenciado":"") },
   { id: "estatus", t: "Estatus", valor: etiquetaEstatus },
+  { id: "alcance", t: "Alcance de consulta", valor: p => S.modo==="INSTANCIA"?etiquetaAlcance(p):"" },
   { id: "tipo", t: "Tipo", valor: p => tipoPry(p.tipoProyectoClave) },
   { id: "responsable", t: "Responsable", valor: p => responsable(p) || "Sin asignar" },
   { id: "instancias", t: "Instancias otorgantes", valor: p => otorgantesDe(p).map(insEtq).filter(Boolean).join("; ") },
@@ -966,8 +971,8 @@ const configuracionPro = {
   visibles: new Set(["folio", "nombre", "estatus", "responsable", "avance", "vencidos"])
 };
 const columnasPro = () => configuracionPro.columnas.filter(c => configuracionPro.visibles.has(c.id));
-const valorPro = (c, p) => c.valor(p) ?? "";
-const proyectosVisibles = () => filasTabla("pro", S.proyectos.filter(p => enEstatus(p) && enResumen(p) && coincide(p)), columnasPro(), valorPro);
+const valorPro = (c, p) => esReferenciado(p)&&["responsable","instancias","tipo","alta","compromiso","monto"].includes(c.id) ? "" : c.valor(p) ?? "";
+const proyectosVisibles = () => filasTabla("pro", S.proyectos.filter(p => enEstatus(p) && enResumen(p) && coincide(p) && (S.modo!=="INSTANCIA" || !filtroAlcanceProyecto || (esReferenciado(p)?"REFERENCIADO":"VINCULADO")===filtroAlcanceProyecto) && (configuracionPro.modo!=="hitos" || !esReferenciado(p))), columnasPro(), valorPro);
 const proyectosExportables = lista => TABLAS.pro.ids.size && !TABLAS.pro.vista ? lista.filter(p => TABLAS.pro.ids.has(p.id)) : lista;
 
 function selectorColumnasPro() {
@@ -1023,6 +1028,7 @@ function pintarLista() {
         ${filtros.map(([k, t]) => `<option value="${esc(k)}" ${S.estatus === k ? "selected" : ""}>${esc(t)}</option>`).join("")}
       </select>`}
       ${tipos.length > 1 ? `<select id="fTipo" aria-label="Tipo de proyecto"><option value="">Todos los tipos</option>${tipos.map(t => `<option value="${esc(t.clave)}" ${S.tipo === t.clave ? "selected" : ""}>${esc(t.etiqueta)}</option>`).join("")}</select>` : ""}` : ""}
+    ${S.modo==="INSTANCIA" ? `<select id="fAlcanceProyecto" aria-label="Alcance de consulta"><option value="" ${!filtroAlcanceProyecto?"selected":""}>Todos los accesos</option><option value="VINCULADO" ${filtroAlcanceProyecto==="VINCULADO"?"selected":""}>Vinculados</option><option value="REFERENCIADO" ${filtroAlcanceProyecto==="REFERENCIADO"?"selected":""}>Referenciados</option></select>` : ""}
     </div>
     <nav class="tabs tabs-azules" aria-label="Vista de proyectos">
       ${["tarjetas", "tabla", "hitos"].map(v => `<button type="button" class="${configuracionPro.modo === v ? "on" : ""}" data-pro-vista="${v}" aria-pressed="${configuracionPro.modo === v}">${v === "hitos" ? "Reporte por hitos" : v === "tabla" ? "Tabla" : "Tarjetas"}</button>`).join("")}
@@ -1058,13 +1064,14 @@ function tablaReporteHitos(lista) {
 async function cargarHitosVista() {
   if (REP_HITOS.contexto !== claveReporteHitos()) reiniciarReporteHitos();
   const progreso = $('#hitosProgreso');
-  if (progreso) progreso.textContent = `${REP_HITOS.datos.size} de ${S.proyectos.length} consultados${REP_HITOS.errores.size ? ` · ${REP_HITOS.errores.size} sin consultar` : ''}`;
-  if (REP_HITOS.cargando || REP_HITOS.datos.size + REP_HITOS.errores.size === S.proyectos.length) return;
+  const carteraHitos=S.proyectos.filter(p=>!esReferenciado(p));
+  if (progreso) progreso.textContent = `${REP_HITOS.datos.size} de ${carteraHitos.length} consultados${REP_HITOS.errores.size ? ` · ${REP_HITOS.errores.size} sin consultar` : ''}`;
+  if (REP_HITOS.cargando || REP_HITOS.datos.size + REP_HITOS.errores.size === carteraHitos.length) return;
   const revision = REP_HITOS.revision, clave = claveReporteHitos(), vista = S.modo;
   const vigente = () => revision === REP_HITOS.revision && clave === claveReporteHitos();
   REP_HITOS.cargando = true;
   try {
-    await consultarHitosPermitidos([...S.proyectos], { vista, consultar: api, vigente, alRecibir: (id, datos, error) => {
+    await consultarHitosPermitidos(carteraHitos, { vista, consultar: api, vigente, alRecibir: (id, datos, error) => {
       if (datos) REP_HITOS.datos.set(id, datos); else REP_HITOS.errores.set(id, error);
       if (configuracionPro.modo === 'hitos' && $('#proTabla')) pintarTarjetas();
     } });
@@ -1116,7 +1123,7 @@ function tarjetaProyecto(p) {
   return `<button type="button" class="card pry" data-pry="${esc(p.id)}">
     <span class="pry-titulo">
       <strong>${esc(p.nombre)}</strong>
-      ${chipEstatus(p)}
+      ${S.modo==="INSTANCIA"?`<span class="chip">${etiquetaAlcance(p)}</span>`:""}${chipEstatus(p)}
     </span>
     <span class="pry-datos">
       <span class="pry-meta">
@@ -1128,7 +1135,7 @@ function tarjetaProyecto(p) {
         <span class="bar" aria-hidden="true"><span style="width:${pct}%"></span></span>
         <span>${c.validados}/${c.aplicables} validados</span>
       </span>
-      ${c.entregados || c.vencidos || c.observados ? `<span class="badges">${c.entregados ? `<span class="chip warn">${c.entregados} por revisar</span>` : ""}${c.vencidos ? `<span class="chip bad">${c.vencidos} vencidos</span>` : ""}${c.observados ? `<span class="chip">${c.observados} observados</span>` : ""}</span>` : ""}` : '<span class="muted">Sin checklist</span>'}
+      ${c.entregados || c.vencidos || c.observados ? `<span class="badges">${c.entregados ? `<span class="chip warn">${c.entregados} por revisar</span>` : ""}${c.vencidos ? `<span class="chip bad">${c.vencidos} vencidos</span>` : ""}${c.observados ? `<span class="chip">${c.observados} observados</span>` : ""}</span>` : ""}` : `<span class="muted">${esReferenciado(p)?"Sin requerimientos referenciados":"Sin checklist"}</span>`}
     </span>
   </button>`;
 }
@@ -1142,6 +1149,7 @@ async function abrirProyecto(id, { silencioso = false } = {}) {
   if (!r) { location.hash = "#/"; return; }
   prepararTablasProyecto(r.proyecto.id);
   S.det = r;
+  if(!silencioso&&esReferenciado(r.proyecto)&&S.tab==="checklist"&&!r.checklist.length&&r.seguimiento.length)S.tab="seguimiento";
   if (REP_SEG?.aplicados) actualizarFilasConsultaSeg(id, filasReporteSeguimientos(r, r.proyecto));
   const i = S.proyectos.findIndex(p => p.id === id);
   if (i >= 0) S.proyectos[i] = r.proyecto;
@@ -1155,14 +1163,16 @@ const puedeAnotar = () => S.det?.puedeRegistrarSeguimiento === true;
 
 function pintarProyecto() {
   const p = S.det.proyecto;
-  const tabs = [["checklist", `Checklist${p.checklist?.entregados ? ` <span class="badge">${p.checklist.entregados}</span>` : ""}`], ["seguimiento", "Seguimiento"], ["agenda", `Agenda${pendientesAgenda(p.id) ? ` <span class="badge">${pendientesAgenda(p.id)}</span>` : ""}`], ["ficha", "Ficha"]];
+  const parcial=esReferenciado(p);
+  if(parcial&&!["checklist","seguimiento"].includes(S.tab)) S.tab="checklist";
+  const tabs = [["checklist", `Checklist${p.checklist?.entregados ? ` <span class="badge">${p.checklist.entregados}</span>` : ""}`], ["seguimiento", "Seguimiento"], ["agenda", `Agenda${pendientesAgenda(p.id) ? ` <span class="badge">${pendientesAgenda(p.id)}</span>` : ""}`], ["ficha", "Ficha"]].filter(([k])=>!parcial||["checklist","seguimiento"].includes(k));
   $("#view").innerHTML = `
     <section class="pry-head">
       <a class="back" href="${consultaInicio?.contexto === claveConsultaSeg() ? "#/inicio" : "#/"}">‹ ${consultaInicio?.contexto === claveConsultaSeg() ? "Volver al resumen" : MODOS[S.modo].lista}</a>
       <div class="row"><span class="folio">${esc(p.folio)}</span>${chipEstatus(p)}</div>
       <h1>${esc(p.nombre)}</h1>
       <div class="row wrap">
-        <p class="muted sm">El administrador actualiza el estatus en el panel.</p>
+        <p class="muted sm">${parcial?"Proyecto referenciado · Consulta limitada a los registros en los que participa tu instancia.":"El administrador actualiza el estatus en el panel."}</p>
       </div>
     </section>
     ${vistaHitos()}
@@ -1471,7 +1481,7 @@ function vistaChecklist() {
   const c = p.checklist || {};
   const pct = c.aplicables ? Math.round((c.validados / c.aplicables) * 100) : 0;
   const banner = editable() && c.aplicables && c.validados === c.aplicables ? `<div class="note-box ok">Checklist completo.</div>` : "";
-  if (!items.length) return `${banner}<div class="empty">Sin requerimientos en la parrilla.</div>`;
+  if (!items.length) return `${banner}<div class="empty">${esReferenciado(p)?"Sin requerimientos referenciados.":"Sin requerimientos en la parrilla."}</div>`;
   const f = S.reqF;
   const instancias = [...new Set(items.flatMap(idsReferenciaReq))];
   const cols = COLS_REQ.map(c => `<label class="check"><input type="checkbox" data-rcol="${c.id}" ${S.reqCols.includes(c.id) ? "checked" : ""}> ${esc(c.t)}</label>`).join("");
@@ -1593,7 +1603,12 @@ async function anotarReq(id) {
 async function exportarProyectos(tipo, boton) {
   if (configuracionPro.modo === "hitos") return exportarHitosApp(tipo, boton);
   if (boton?.disabled) return;
-  const proyectos = proyectosExportables(proyectosVisibles());
+  const seleccion = proyectosExportables(proyectosVisibles());
+  const vistaExportacion=S.modo, contextoExportacion=claveConsultaSeg();
+  const vigentes=await tarea(()=>api("PROYECTOS",{vista:vistaExportacion}));
+  if(!vigentes||vistaExportacion!==S.modo||contextoExportacion!==claveConsultaSeg())return;
+  const porId=new Map((vigentes.proyectos||[]).map(p=>[p.id,p]));
+  const proyectos=seleccion.map(p=>porId.get(p.id)).filter(Boolean);
   if (!proyectos.length) { aviso("No hay proyectos para exportar.", "bad"); return; }
   const vista = MODOS[S.modo]?.lista || S.modo;
   const autor = usr().nombreVisible || usr().nombre || "";
@@ -1715,6 +1730,7 @@ function selectorInstanciasSeg(id,seleccion=[]) {
   const buscar = `<label class="f">${directa ? "Instancias" : ""}<input type="search" data-seg-inst-buscar aria-label="Filtrar instancias" placeholder="Filtrar…" autocomplete="off"${directa ? ` aria-expanded="false" aria-controls="${id}Opciones"` : ""}></label>`;
   return `<div class="seg-instancias" id="${id}"${directa ? " data-seg-inst-directo" : ""}>
     ${directa ? buscar : '<details><summary>Instancias</summary>'}
+    <p class="muted xs">Las instancias referenciadas tendrán acceso a este registro, no al proyecto completo.</p>
     <ul class="seg-instancias-vinculadas" data-seg-inst-vinculadas aria-label="Instancias vinculadas" ${seleccion.length?"":"hidden"}>${seleccion.map(i=>`<li><span>${esc(insEtq(i)||i)}</span><button type="button" data-seg-inst-quitar="${esc(i)}" aria-label="Quitar instancia">×</button></li>`).join("")}</ul>
     <div class="seg-instancias-opciones" id="${id}Opciones"${directa ? " hidden" : ""}>
       ${directa ? "" : buscar}
@@ -1963,7 +1979,7 @@ async function exportarSeg(tipo) {
 }
 
 function filasReporteSeguimientos(detalle, resumen) {
-  const p = { ...resumen, ...detalle.proyecto };
+  const p = esReferenciado(detalle.proyecto)?detalle.proyecto:{ ...resumen, ...detalle.proyecto };
   const responsableNombre = responsable(p);
   return detalle.seguimiento.filter(esAnotacionSeg).map(s => {
     const bandera = banderaSeg(s);
@@ -1973,7 +1989,7 @@ function filasReporteSeguimientos(detalle, resumen) {
       cumplimiento: estadoSeguimiento(s),
       prioridades: prioridadesSeguimiento(s),
       segId:s.id,tieneHilo:s.tieneHilo===true,hilo:s.tieneHilo?"Sí":"",
-      proyectoId: p.id, proyecto: [p.folio, p.nombre].filter(Boolean).join(" · "),
+      proyectoId: p.id, proyecto: [p.folio, p.nombre,esReferenciado(p)?"Referenciado":""].filter(Boolean).join(" · "),
       estatusId: claveEstatus(p), estatus: etiquetaEstatus(p),
       banderaId: bandera, bandera: SEG_BANDERAS[bandera].nombre,
       instancias: [...new Set(idsInstanciasSeg(s))].map(id => ({ id, nombre: ins(id)?.nombre || insEtq(id) || "Instancia vinculada" })),
@@ -2665,6 +2681,7 @@ function historialProyecto() {
 
 function vistaFicha() {
   const p = S.det.proyecto;
+  if(esReferenciado(p))return '<div class="empty">Ficha no disponible por referencia.</div>';
   const otorgantes = (p.otorgantes && p.otorgantes.length) ? p.otorgantes : (p.instanciaOtorganteId ? [{ instanciaId: p.instanciaOtorganteId, aportacion: null, resultado: "PENDIENTE" }] : []);
   const bloqueOtorgante = o => {
     const i = ins(o.instanciaId);
@@ -2698,7 +2715,7 @@ function vistaFicha() {
 // Los permisos por actividad (puedeEditar / puedeCumplir / puedePromover) los decide el backend.
 const flag = (a, k) => a?.[k] === true;
 const enEscritura = () => S.modo !== "INSTANCIA";
-const misProyectos = () => (S.modo === "INSTANCIA" || S.modo === "OPERACION" || (esAdm() && S.modo === "DIRECCION")) ? S.proyectos : [];
+const misProyectos = () => (S.modo === "INSTANCIA" || S.modo === "OPERACION" || (esAdm() && S.modo === "DIRECCION")) ? S.proyectos.filter(p=>!esReferenciado(p)) : [];
 const tiposActividad = () => S.ctx?.catalogos?.tiposActividad || [];
 const puedeProgramar = () => S.modo === "INSTANCIA"
   ? S.ctx?.programacion?.puedeProgramarEnInstancia === true
@@ -2731,6 +2748,7 @@ async function trasActividad(r) {
 
 function vistaAgenda() {
   const p = S.det.proyecto;
+  if(esReferenciado(p))return '<div class="empty">Agenda no disponible por referencia.</div>';
   const L = actsDe(p.id);
   const puede = puedeProgramar() && misProyectos().some(x => x.id === p.id);
   return `<div class="row agenda-head"><p class="muted sm">Requeridas por el administrador y propias del equipo del proyecto.</p>${puede ? `<button type="button" class="btn pri sm" data-programar="${esc(p.id)}">+ Programar actividad</button>` : ""}</div>
@@ -3635,6 +3653,7 @@ document.addEventListener("change", e => {
     S.estatus = e.target.value;
     pintarTarjetas();
   }
+  if (e.target.id === "fAlcanceProyecto") { filtroAlcanceProyecto=e.target.value; pintarTarjetas(); return; }
   if (e.target.id === "fTipo") { S.tipo = e.target.value; pintarTarjetas(); }
   if (e.target.id === "pFoto") { const f = e.target.files?.[0]; if (f) pintarAvatar($("#pAvatar"), URL.createObjectURL(f), ""); }
 });

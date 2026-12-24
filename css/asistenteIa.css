@@ -13,3 +13,18 @@
 #scadIaChat form small{font-size:.7rem;line-height:1.35;color:#5c6d7e}.scad-ia-actions{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .scad-ia-actions button{border:1px solid #a9bdd1;border-radius:8px;padding:8px 11px;font:inherit;font-size:.8rem;cursor:pointer;background:white;color:#123f6d}.scad-ia-actions .scad-ia-send{background:#123f6d;color:white;font-weight:650}.scad-ia-actions button:disabled{opacity:.45;cursor:default}
 @media(max-width:600px){#scadIaOpen{padding:7px;font-size:.75rem}#scadIaChat{inset:0;margin:auto;width:calc(100vw - 16px);height:min(720px,calc(100dvh - 16px));border-radius:10px}}
+
+.ia-rich{white-space:normal;min-width:0;overflow-wrap:anywhere;line-height:1.48}
+.ia-rich p{margin:0 0 .65em}.ia-rich p:last-child{margin-bottom:0}
+.ia-rich h4{font-size:1em;margin:.6em 0 .35em;font-weight:700}
+.ia-rich ul,.ia-rich ol{margin:.4em 0 .7em;padding-left:1.55em;list-style-position:outside}
+.ia-rich li{margin:.25em 0;padding-left:.12em}.ia-rich li:last-child{margin-bottom:0}
+.ia-table-wrap{max-width:100%;overflow:auto;margin:.55em 0}
+.ia-rich table{min-width:0;width:100%;border-collapse:collapse;font-size:.9em}
+.ia-rich th,.ia-rich td{padding:.35em .5em;vertical-align:top;border:1px solid #d4e0ec}
+.ia-rich th{background:#e8f1fa;text-align:left}
+.ia-links{display:flex;flex-direction:column;gap:.35em;margin-top:.75em;padding-top:.6em;border-top:1px solid #d4e0ec;white-space:normal}
+.ia-links strong{font-size:.85em;color:#405a73}
+.ia-links a{display:block;border:1px solid #c2d6e9;border-radius:6px;padding:.45em .6em;color:#135a9e;text-decoration:none;background:#f2f7fc;font-weight:600}
+.ia-links a:hover,.ia-links a:focus-visible{text-decoration:underline;background:#e5f0fb}
+.ia-links a::after{content:' ›';float:right}

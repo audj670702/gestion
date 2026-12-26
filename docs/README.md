@@ -25,10 +25,10 @@ El código cliente ya reside en este repositorio; no se generan copias. Referenc
 - **SYS:** [biblioteca común](https://github.com/audj670702/scad-sys) (acceso autorizado): identidad, contexto, perfil y servicios comunes, incluido Asistente IA y Google. La lógica de negocio específica de GESTIÓN no debe duplicarse en SYS.
 - **Monitor TVD:** consultar la norma SYS. La integración concreta en GESTIÓN no se ha localizado en las fuentes PWA revisadas; contrastarla cuando se requiera.
 
-El repositorio PWA es público. Las fuentes privadas de Wix y su documentación interna deberán conservarse en una biblioteca de acceso restringido, que se organizará al incorporar los módulos correspondientes. No se han importado esas fuentes ni se han confirmado sus versiones vigentes en este ciclo.
+El repositorio PWA es público. Las fuentes privadas de Wix y su documentación interna se conservan en [scad-gestion](https://github.com/audj670702/scad-gestion) (repositorio privado, acceso autorizado). Consultarlo si el cambio requiere backend o Panel ADM; no copiar esas fuentes aquí.
 
 ## Mantenimiento incremental
 
 Al realizar un desarrollo, recuperar sus códigos y dependencias vigentes, contrastar el contrato, registrar la decisión relevante y actualizar el índice sólo si cambia. Conservar la estructura existente de la PWA; no realizar migraciones ni duplicar código por motivos documentales.
 
-Estado inicial: mapa de fuentes e instrucciones particulares preparados. Sin cambios funcionales ni pruebas de ejecución en esta intervención.
+Estado inicial: mapa de fuentes e instrucciones particulares preparados. La biblioteca privada de Wix está enlazada. Sin cambios funcionales ni pruebas de ejecución en esta intervención.

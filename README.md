@@ -2,6 +2,8 @@
 
 **App operativa** · https://gestion.scad.mx
 
+Para desarrollo, consultar [AGENTS.md](AGENTS.md), la [biblioteca técnica](docs/README.md) y las [premisas generales SYS](https://github.com/audj670702/scad-sys/blob/main/AGENTS.md). Este repositorio público contiene la PWA, no las fuentes privadas de Wix.
+
 Seguimiento de proyectos e integración del expediente técnico.
 
 Vistas por rol de la EO: **Dirección** (EJECUTIVO), **Operación** (colaborador responsable) e **Instancia** (CLIENTE). El ADM (incluido el principal) alterna las tres desde el menú de cuenta y ve **Panel de Control**. Sólo en Operación se trabaja el checklist; Dirección e Instancia son de consulta.
@@ -15,13 +17,13 @@ Menú de cuenta: avatar + nombre a mostrar, correo, Actualizar, Editar perfil (`
 
 Programación: modelo NEXUS extendido. Las actividades llegan en el contexto SYS (`actividades`). **Requeridas** (origen ADM): las programa el administrador, generales de la EO o de un proyecto. **Propias** (origen USUARIO): las programa el colaborador, siempre ligadas a un proyecto suyo. Las de proyecto se marcan cumplidas desde la actividad o desde Seguimiento (siempre dejan anotación); el ADM puede convertir una propia en requerida. Calendario, lista, filtros por origen y tipo, búsqueda, agenda por proyecto y bloque «Actividades de hoy».
 
-**Versión:** v0.15.28
+**Versión del código PWA en GitHub:** v0.16.16 (contrastada en `js/app.js`, `index.html` y `sw.js` el 25-12-2026; publicación no verificada).
 
 Documentos por requerimiento: todos los archivos se conservan y se muestran en su detalle, con nombre original, autor y fecha. El backend asigna un nombre `<folio-proyecto>-R<requerimiento>-<consecutivo>.<extensión>` y reserva el consecutivo antes de abrir la carga directa a Drive. Los reintentos de confirmación no crean documentos duplicados.
 
 La carpeta del proyecto se elige en el Panel ADM con Google Picker, usando la misma cuenta de Google conectada por el administrador principal de la EO. Las cargas nuevas usan esa carpeta; los documentos existentes conservan su ubicación. Si no se ha elegido una carpeta, se mantiene la estructura automática anterior.
 
-**Orden de activación:** publicar primero los cambios de Wix (Panel v0.6.0, `gestionAdmin.web.js`, `gestionCore.js`) y después integrar esta versión de la PWA. La colección privada `GES_CargasArchivos` y los campos de carpeta/trazabilidad deben existir antes de activar el backend. No se amplía el permiso de Google más allá de `drive.file`.
+**Orden de activación documentado para la integración de Drive (histórico):** publicar primero los cambios de Wix (Panel v0.6.0, `gestionAdmin.web.js`, `gestionCore.js`) y después la PWA compatible. No son referencias de versión vigente del backend. La colección privada `GES_CargasArchivos` y los campos de carpeta/trazabilidad deben existir antes de activar el backend. No se amplía el permiso de Google más allá de `drive.file`.
 
 Identidad gráfica aprobada en encabezado y acceso. Barra azul flotante (estilo NEXUS): Proyectos, Programación y Opciones. Opciones conserva cuenta, vistas por rol y Panel ADM.
 
